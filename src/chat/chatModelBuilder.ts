@@ -2,15 +2,18 @@ import { resolveClaudeAgentHistory } from "../sessions/claudeAgentHistory";
 import { readClaudeMessageUuid } from "../services/claudeNativeBookmarkReader";
 import { isClaudeInternalUserRecord, isClaudeTaskNotificationRecord, projectClaudeTaskNotification } from "./claudeTaskNotification";
 import { isClaudeVoiceCallRecord, projectClaudeVoiceCall, readClaudeVoiceCallLegacyPresentation } from "./claudeVoiceCall";
-import { getVoiceBookmarkCompatibility, setVoiceBookmarkCompatibility } from "../services/bookmarkIdentity";
+import { applyClaudeNoticeBookmarkCompatibility, getVoiceBookmarkCompatibility, setClaudeNoticeBookmarkReadState,
+  setVoiceBookmarkCompatibility, type ClaudeNoticeBookmarkBoundary } from "../services/bookmarkIdentity";
 import type { ChatClaudeVoiceCallItem } from "./chatTypes";
 import { extractClaudeSystemReminder } from "./claudeSystemReminder";
 import { extractClaudeProgress } from "./claudeProgress";
 import { hashCodexAnswerText, readCodexAnswerRestriction } from "../sessions/codexAnswerVisibility";
 import { isClaudeAdvisorBlock, readClaudeAdvisorEvents } from "./claudeAdvisor";
+import { isClaudeTranscriptNoticeRecord, readClaudeTranscriptNotice } from "./claudeTranscriptNotice";
 import { ClaudeQueuedInputTracker } from "./claudeQueuedInput";
 import { ClaudeQueuedTaskNotificationTracker } from "./claudeQueuedTaskNotification";
 import * as path from "node:path";
+import { stat } from "node:fs/promises";
 import { extractClaudeTerminalOutput } from "./claudeTerminalOutput";
 import type {
   ChatAttachment,
@@ -18,9 +21,11 @@ import type {
   ChatEnvironmentItem,
   ChatMessageItem,
   ChatMemoryCitation,
+  ChatNoteItem,
   ChatPatchChangeType,
   ChatPatchEntry,
   ChatPatchGroupItem,
+  ChatProtocolContextItem,
   ChatPatchHunk,
   ChatRateLimit,
   ChatRateLimitInvalidField,
@@ -42,6 +47,7 @@ import type { ChatTurnTimelineMode, ImagesConfig } from "../settings";
 import { tryReadSessionMeta } from "../sessions/sessionSummary";
 import {
   isBoilerplateUserMessageText,
+  isCodexEnvironmentContextText,
 } from "../utils/textUtils";
 import { buildToolPresentation } from "../tools/toolSemantics";
 import { extractClaudeCompactUserText, isClaudeCompactSummaryRecord, isClaudeHumanTurnStart } from "./claudeCompactSummary";
@@ -154,6 +160,9 @@ export interface ChatTimelineBuildResult {
   activeTurnId?: string;
   latestTurnId?: string;
   activityEvidence?: ChatSourceActivityEvidence;
+  hasClaudeNotice?: true;
+  claudeNoticeBookmarkBoundary?: ClaudeNoticeBookmarkBoundary;
+  claudeNoticeBookmarkReadState?: "stable" | "unavailable";
 }
 
 export interface ChatTimelineRecordInput extends Omit<SessionJsonlRecord, "value"> {
@@ -196,17 +205,10 @@ async function buildChatSessionModelInternal(
   const timeline = await readTimelineItems(
     fsPath,
     source,
-    meta.cwd,
+    meta,
     options,
     collectActivityEvidence,
   );
-  const agentHistory = meta.historySource === "claude" ? await resolveClaudeAgentHistory(fsPath, options) : undefined;
-  if (agentHistory && (agentHistory.context || agentHistory.partial)) {
-    timeline.items.unshift({
-      type: "protocolContext", source: "claude", kind: "agentInherited", messageIndex: 0,
-      text: agentHistory.context, partial: agentHistory.partial, truncated: agentHistory.contextTruncated,
-    });
-  }
   const model: ChatSessionModel = {
     fsPath,
     meta,
@@ -216,6 +218,7 @@ async function buildChatSessionModelInternal(
     ...(timeline.activeTurnId ? { activeTurnId: timeline.activeTurnId } : {}),
     ...(timeline.latestTurnId ? { latestTurnId: timeline.latestTurnId } : {}),
   };
+  if (timeline.claudeNoticeBookmarkReadState) setClaudeNoticeBookmarkReadState(model, timeline.claudeNoticeBookmarkReadState);
   return {
     model,
     activityEvidence: timeline.activityEvidence ?? createChatSourceActivityEvidence(),
@@ -274,19 +277,17 @@ async function readSessionMeta(
 async function readTimelineItems(
   fsPath: string,
   source: "codex" | "claude",
-  sessionCwd: string | undefined,
+  meta: ChatSessionMeta,
   options: ChatSessionModelBuildOptions,
   collectActivityEvidence: boolean,
 ): Promise<ChatTimelineBuildResult> {
-  const accumulator = await createChatTimelineRecordAccumulator(
-    fsPath,
-    source,
-    sessionCwd,
-    options,
-    collectActivityEvidence,
-  );
+  const readStamp = () => stat(fsPath).catch(() => undefined);
+  const [before, accumulator] = await Promise.all([
+    source === "claude" ? readStamp() : undefined,
+    createChatTimelineRecordAccumulator(fsPath, source, meta.cwd, options, collectActivityEvidence),
+  ]);
   let codexHasRollback = false;
-  for await (const record of readSessionJsonlRecords(fsPath, source, {
+  const readOptions = {
     claudeSessionsRoot: options.claudeSessionsRoot,
     applyCodexRollbacks: true,
     onCodexRollback: () => { codexHasRollback = true; },
@@ -294,11 +295,47 @@ async function readTimelineItems(
     plan: options.historyPlan,
     exactLeafPath: options.exactHistoryLeafPath,
     performanceProbe: options.performanceProbe,
-  })) {
-    const pending = accumulator.accept(record);
-    if (pending) await pending;
+  };
+  const read = async (target: ChatTimelineRecordAccumulator, tracked: boolean): Promise<ChatTimelineBuildResult> => {
+    for await (const record of readSessionJsonlRecords(fsPath, source,
+      tracked ? readOptions : { ...readOptions, performanceProbe: undefined })) {
+      const pending = target.accept(record);
+      if (pending) await pending;
+    }
+    return target.finalize();
+  };
+  const timeline = await read(accumulator, true);
+  const agentHistory = meta.historySource === "claude" ? await resolveClaudeAgentHistory(fsPath, options) : undefined;
+  const inheritedContext: ChatProtocolContextItem | undefined = agentHistory && (agentHistory.context || agentHistory.partial)
+    ? { type: "protocolContext", source: "claude", kind: "agentInherited", messageIndex: 0,
+      text: agentHistory.context, partial: agentHistory.partial, truncated: agentHistory.contextTruncated }
+    : undefined;
+  if (inheritedContext) timeline.items.unshift(inheritedContext);
+  if (timeline.hasClaudeNotice) {
+    const unchanged = (value: Awaited<ReturnType<typeof readStamp>>): boolean => Boolean(before && value &&
+      value.dev === before.dev && value.ino === before.ino && value.size === before.size &&
+      value.mtimeMs === before.mtimeMs && value.ctimeMs === before.ctimeMs);
+    let priorItems: ChatTimelineItem[] | undefined;
+    if (unchanged(await readStamp())) {
+      try {
+        const prior = await createChatTimelineRecordAccumulator(fsPath, source, meta.cwd,
+          { ...options, performanceProbe: undefined }, false, "legacyBookmarks");
+        const projection = await read(prior, false);
+        if (unchanged(await readStamp())) priorItems = projection.items;
+      } catch {
+        // A failed compatibility read withholds keys. The primary view has already loaded.
+      }
+    }
+    if (priorItems && inheritedContext) priorItems.unshift(inheritedContext);
+    applyClaudeNoticeBookmarkCompatibility(timeline.items, priorItems, timeline.claudeNoticeBookmarkBoundary);
+    timeline.claudeNoticeBookmarkReadState = priorItems ? "stable" : "unavailable";
   }
-  return { ...accumulator.finalize(), ...(codexHasRollback ? { codexHasRollback: true } : {}) };
+  return { ...timeline, ...(codexHasRollback ? { codexHasRollback: true } : {}) };
+}
+
+interface MatchedToolCall {
+  readonly item: ChatToolItem;
+  readonly hasDisplayableArguments: boolean;
 }
 
 export async function createChatTimelineRecordAccumulator(
@@ -307,11 +344,12 @@ export async function createChatTimelineRecordAccumulator(
   sessionCwd: string | undefined,
   options: ChatSessionModelBuildOptions,
   collectActivityEvidence = false,
+  noticeMode: "current" | "legacyBookmarks" = "current",
 ): Promise<ChatTimelineRecordAccumulator> {
   const pastedPromptResolver = source === "claude" ? await createClaudePastedPromptResolver(fsPath) : undefined;
 
   const items: ChatTimelineItem[] = [];
-  const toolByCallId = new Map<string, ChatToolItem>();
+  const toolByCallId = new Map<string, MatchedToolCall>();
   const suppressedCodexToolCallIds = new Set<string>();
   const seenCodexAsyncQuestionIds = new Set<string>();
   const codexQuestionReplyResolver = new CodexQuestionReplyResolver();
@@ -330,7 +368,11 @@ export async function createChatTimelineRecordAccumulator(
   const activityEvidence = collectActivityEvidence ? createChatSourceActivityEvidence() : undefined;
   const queuedInputs = new ClaudeQueuedInputTracker();
   const queuedNotifications = new ClaudeQueuedTaskNotificationTracker();
+  const seenClaudeNotices = new Set<string>();
   let messageIndex = 0;
+  let hasClaudeNotice: true | undefined;
+  let firstAmbiguousBookmarkMessage: number | undefined;
+  let earlierBookmarks: { items: Set<ChatTimelineItem>; patchGroups: Map<PendingPatchGroup, number> } | undefined;
   let finalizedResult: ChatTimelineBuildResult | undefined;
   let pendingVoice: { items: ChatTimelineItem[]; first: ChatClaudeVoiceCallItem; usageSourceId?: string; completionSourceId?: string } | undefined;
 
@@ -346,7 +388,8 @@ export async function createChatTimelineRecordAccumulator(
     });
     // Resolve placement only after the next real record has decided completion.
     for (const item of batch.items) {
-      if ((item.type === "environment" || item.type === "claudeVoiceCall") && turnState?.activeTurnId) item.turnId = turnState.activeTurnId;
+      if ((item.type === "environment" || item.type === "claudeVoiceCall" || (item.type === "note" && item.claudeNotice)) &&
+        turnState?.activeTurnId) item.turnId = turnState.activeTurnId;
       items.push(item);
     }
   };
@@ -407,6 +450,42 @@ export async function createChatTimelineRecordAccumulator(
 
     if (source === "claude" && isClaudeRequestReplayMetadataRecord(obj)) return;
     if (source === "claude" && isClaudeVoiceCallRecord(obj)) return queueVoice(obj, lineIndex);
+    const isClaudeNotice = source === "claude" && isClaudeTranscriptNoticeRecord(obj);
+    if (isClaudeNotice && noticeMode === "current") {
+      hasClaudeNotice = true;
+      if ([obj.role, (obj.message as { role?: unknown } | undefined)?.role].some(role => role === "user" || role === "assistant")) {
+        const textOnly = typeof getClaudeMessageContent(obj) === "string";
+        if (firstAmbiguousBookmarkMessage === undefined) {
+          firstAmbiguousBookmarkMessage = messageIndex + 1;
+          if (textOnly) {
+            earlierBookmarks = {
+              items: new Set(items.filter(item => item.type === "tool" && !!item.callId?.trim() && !!item.timestampIso?.trim() &&
+                typeof item.messageIndex === "number" && item.messageIndex > 0)),
+              patchGroups: new Map([...pendingPatchGroups.values()]
+                .filter(group => group.flushed && !!group.bookmarkGroupId &&
+                  (!group.turnId || (group.turnId !== turnState?.activeTurnId && group.turnId !== claudeTurnState?.pendingResumeTurnId)))
+                .map(group => [group, group.claudeOperations?.length ?? 0])),
+            };
+            if (claudeTurnState) claudeTurnState.bookmarkEditBoundary = { lineIndex, explicitTurnStarts: new Map() };
+          }
+        } else if (!textOnly) {
+          earlierBookmarks = undefined;
+          if (claudeTurnState) claudeTurnState.bookmarkEditBoundary = undefined;
+        } else if (claudeTurnState?.bookmarkEditBoundary) {
+          claudeTurnState.bookmarkEditBoundary.lineIndex = lineIndex;
+        }
+      }
+      const notice = readClaudeTranscriptNotice(obj, seenClaudeNotices);
+      if (notice) {
+        const item: ChatNoteItem = { type: "note", title: "", claudeNotice: notice, timestampIso: notice.timestampIso };
+        if (pendingVoice) pendingVoice.items.push(item);
+        else {
+          item.turnId = resolveClaudeControlTurnId(claudeTurnState);
+          items.push(item);
+        }
+      }
+      return;
+    }
 
     if (source === "claude") {
       flushPendingClaudeUsageIfNeeded(obj, items, usageState);
@@ -506,6 +585,7 @@ export async function createChatTimelineRecordAccumulator(
         timestampIso: readTimestampIso(obj), turnId: resolveClaudeControlTurnId(claudeTurnState) });
       return;
     }
+    if (isClaudeNotice) return;
     const claudeRole = detectClaudeMessageRole(obj);
     if (!claudeRole) return;
     return indexClaudeTimelineRecord(
@@ -529,6 +609,16 @@ export async function createChatTimelineRecordAccumulator(
   const finalize = (): ChatTimelineBuildResult => {
     if (finalizedResult) return finalizedResult;
     if (source === "claude") finalizeClaudePatchGroups(items, pendingPatchGroups, sessionCwd, shouldIncludeDetails(options));
+    if (earlierBookmarks) {
+      const canKeepGroupedEdits = claudeTurnState?.bookmarkEditBoundary?.hasUnprovenEdit !== true;
+      for (const [group, operationCount] of earlierBookmarks.patchGroups) {
+        const item = group.itemIndex === undefined ? undefined : items[group.itemIndex];
+        if ((!group.turnId || canKeepGroupedEdits) && (group.claudeOperations?.length ?? 0) === operationCount &&
+          item?.type === "patchGroup" && item.bookmarkGroupId === group.bookmarkGroupId) {
+          earlierBookmarks.items.add(item);
+        }
+      }
+    }
     flushPendingClaudeUsage(items, usageState);
     const completedTurnId = finalizePendingClaudeCompletion(claudeTurnState);
     if (completedTurnId) {
@@ -547,8 +637,15 @@ export async function createChatTimelineRecordAccumulator(
     }
     removeSuppressedTimelineItems(items, suppressedAudioMessages, suppressedCodexPageCards);
     finalizeTimelineItems(items);
+    const metadata = {
+      ...(hasClaudeNotice ? { hasClaudeNotice } : {}),
+      ...(firstAmbiguousBookmarkMessage !== undefined ? { claudeNoticeBookmarkBoundary: {
+        firstAffectedMessage: firstAmbiguousBookmarkMessage, earlierItems: earlierBookmarks?.items,
+      } } : {}),
+      ...(activityEvidence ? { activityEvidence } : {}),
+    };
     if (!turnState) {
-      finalizedResult = { items, ...(activityEvidence ? { activityEvidence } : {}) };
+      finalizedResult = { items, ...metadata };
       return finalizedResult;
     }
     const turnResult = finalizeTurns(items, turnState);
@@ -557,7 +654,7 @@ export async function createChatTimelineRecordAccumulator(
       ...(turnResult.turns.length > 0 ? { turns: turnResult.turns } : {}),
       ...(turnResult.activeTurnId ? { activeTurnId: turnResult.activeTurnId } : {}),
       ...(turnResult.latestTurnId ? { latestTurnId: turnResult.latestTurnId } : {}),
-      ...(activityEvidence ? { activityEvidence } : {}),
+      ...metadata,
     };
     return finalizedResult;
   };
@@ -595,7 +692,7 @@ async function readPatchEntryDetails(
     const obj = record.value;
     const lineIndex = record.lineIndex;
 
-    if (source === "claude" && isClaudeRequestReplayMetadataRecord(obj)) continue;
+    if (source === "claude" && (isClaudeRequestReplayMetadataRecord(obj) || isClaudeTranscriptNoticeRecord(obj))) continue;
     if (source === "claude" && isClaudeVoiceCallRecord(obj)) {
       messageIndex += (await readClaudeVoiceCallLegacyPresentation(obj)).messageIncrement;
       continue;
@@ -717,7 +814,7 @@ function detectHistorySourceFromPath(fsPath: string): "codex" | "claude" {
 async function indexCodexTimelineRecord(
   obj: any,
   items: ChatTimelineItem[],
-  toolByCallId: Map<string, ChatToolItem>,
+  toolByCallId: Map<string, MatchedToolCall>,
   suppressedToolCallIds: Set<string>,
   questionReplyResolver: CodexQuestionReplyResolver,
   pendingPatchGroups: Map<string, PendingPatchGroup>,
@@ -845,6 +942,7 @@ async function indexCodexTimelineRecord(
       ...(attachments.length > 0 ? { attachments } : {}),
       ...(memoryCitation ? { memoryCitation } : {}),
       ...(citationOnly ? { codexAnswerRestricted: true } : {}),
+      ...(protocolContextText && isCodexEnvironmentContextText(protocolContextText) ? { isCodexEnvironmentContext: true } : {}),
       isContext,
     };
     items.push(item);
@@ -866,6 +964,7 @@ async function indexCodexTimelineRecord(
     const name = typeof obj?.payload?.name === "string" ? obj.payload.name : payloadType;
     const callId = typeof obj?.payload?.call_id === "string" ? obj.payload.call_id : undefined;
     const argumentsText = stringifyToolPayload(obj?.payload?.arguments ?? obj?.payload?.input);
+    const hasDisplayableArguments = !includeDetails && hasUnnamedToolDetail(name, argumentsText);
     const ts = typeof obj?.timestamp === "string" ? obj.timestamp : undefined;
     const messageIndex = currentMessageIndex();
 
@@ -878,11 +977,12 @@ async function indexCodexTimelineRecord(
       callId,
       ...(includeDetails && argumentsText ? { argumentsText } : {}),
       ...(!includeDetails && hasText(argumentsText) ? { detailsOmitted: true } : {}),
+      ...(hasDisplayableArguments ? { hasDisplayableDetails: true } : {}),
     };
     if (!includeDetails) tool.presentation = buildToolPresentation({ ...tool, argumentsText });
     items.push(tool);
     observeCodexItemTurn(turnState, turnId, ts);
-    if (callId) toolByCallId.set(callId, tool);
+    if (callId) toolByCallId.set(callId, { item: tool, hasDisplayableArguments });
 
     const customApplyPatchInput = readCodexCustomApplyPatchInput(obj);
     if (customApplyPatchInput !== undefined) {
@@ -967,6 +1067,7 @@ async function indexCodexTimelineRecord(
       callId: standalone.callId,
       ...(includeDetails && standalone.argumentsText ? { argumentsText: standalone.argumentsText } : {}),
       ...(!includeDetails && hasText(standalone.argumentsText) ? { detailsOmitted: true } : {}),
+      ...(!includeDetails && hasUnnamedToolDetail(standalone.name, standalone.argumentsText) ? { hasDisplayableDetails: true } : {}),
       ...(standalone.execution ? { execution: standalone.execution } : {}),
       ...(standalone.attachments.length > 0 ? { attachments: standalone.attachments } : {}),
     };
@@ -982,7 +1083,7 @@ async function indexCodexTimelineRecord(
 function indexCodexEventRecord(
   obj: any,
   items: ChatTimelineItem[],
-  toolByCallId: Map<string, ChatToolItem>,
+  toolByCallId: Map<string, MatchedToolCall>,
   pendingPatchGroups: Map<string, PendingPatchGroup>,
   fileChangeDeduper: CodexFileChangeEventDeduper,
   nextMessageIndex: () => number,
@@ -1197,7 +1298,7 @@ async function indexClaudeTimelineRecord(
   obj: any,
   role: "user" | "assistant",
   items: ChatTimelineItem[],
-  toolByCallId: Map<string, ChatToolItem>,
+  toolByCallId: Map<string, MatchedToolCall>,
   pendingPatchGroups: Map<string, PendingPatchGroup>,
   nextMessageIndex: () => number,
   currentMessageIndex: () => number,
@@ -1387,7 +1488,8 @@ async function indexClaudeTimelineRecord(
   let pendingMessage: ChatMessageItem | undefined;
   if (text || attachments.length > 0) {
     const requestText = role === "user" ? compactUserText ?? text : undefined;
-    const isContext = role === "user" && (isClaudeCompactSummaryRecord(obj) || (!compactUserText && attachments.length === 0));
+    const isCompactSummary = role === "user" && isClaudeCompactSummaryRecord(obj);
+    const isContext = role === "user" && (isCompactSummary || (!compactUserText && attachments.length === 0));
     const idx = nextMessageIndex();
     assignAttachmentIds(attachments, `m${idx}`);
     const modelMeta = role === "assistant" ? extractClaudeMessageModelMeta(obj) : {};
@@ -1404,6 +1506,7 @@ async function indexClaudeTimelineRecord(
       requestText,
       ...(claudeMessageUuid ? { claudeMessageUuid } : {}),
       ...(extracted.isTerminalInput === true ? { isTerminalInput: true as const } : {}),
+      ...(isCompactSummary ? { isClaudeCompactSummary: true as const } : {}),
       ...(attachments.length > 0 ? { attachments } : {}),
       isContext,
     };
@@ -1426,6 +1529,7 @@ async function indexClaudeTimelineRecord(
     const callId = toolCall.callId;
     const argumentsText = toolCall.argumentsText ? normalizeText(toolCall.argumentsText) : undefined;
     const messageIndex = currentMessageIndex();
+    const hasDisplayableArguments = !includeDetails && hasUnnamedToolDetail(name, argumentsText);
     const tool: ChatToolItem = {
       type: "tool",
       messageIndex,
@@ -1436,10 +1540,11 @@ async function indexClaudeTimelineRecord(
       ...buildClaudeSentFiles(name, argumentsText, callId || `line:${lineIndex}:tool:${toolCallIndex}`),
       ...(includeDetails && argumentsText ? { argumentsText } : {}),
       ...(!includeDetails && hasText(argumentsText) ? { detailsOmitted: true } : {}),
+      ...(hasDisplayableArguments ? { hasDisplayableDetails: true } : {}),
     };
     if (!includeDetails) tool.presentation = buildToolPresentation({ ...tool, argumentsText });
     items.push(tool);
-    if (callId) toolByCallId.set(callId, tool);
+    if (callId) toolByCallId.set(callId, { item: tool, hasDisplayableArguments });
     registerClaudeToolTurn(claudeTurnState, callId, turnId);
     observeCodexItemTurn(claudeTurnState?.turnState, turnId, ts);
 
@@ -1449,6 +1554,12 @@ async function indexClaudeTimelineRecord(
       undefined,
     );
     if (operation) {
+      const boundary = claudeTurnState?.bookmarkEditBoundary;
+      if (boundary) {
+        const explicitStart = turnId ? boundary.explicitTurnStarts.get(turnId) : undefined;
+        // A user tool result can resolve to another turn through an old call mapping.
+        if (role !== "assistant" || explicitStart === undefined || explicitStart <= boundary.lineIndex) boundary.hasUnprovenEdit = true;
+      }
       const bookmarkGroupId = buildClaudePatchBookmarkGroupId(callId, lineIndex, toolCallIndex, messageIndex);
       const grouped = !!turnId && !!claudeTurnState;
       const key = grouped ? buildClaudeTurnPatchGroupKey(turnId!) : `claude-call:${operation.callId}`;
@@ -1588,6 +1699,7 @@ interface ClaudeTurnBuildState {
   fallbackSequence: number;
   pendingCompletion?: PendingClaudeTurnCompletion;
   pendingResumeTurnId?: string;
+  bookmarkEditBoundary?: { lineIndex: number; explicitTurnStarts: Map<string, number>; hasUnprovenEdit?: true };
 }
 
 interface ClaudeTurnResolution {
@@ -1643,13 +1755,16 @@ function resolveClaudeRecordTurnId(
     const turnId = allocateClaudeTurnId(obj?.uuid, lineIndex, state);
     state.pendingResumeTurnId = undefined;
     startCodexTurn(state.turnState, turnId, timestampIso, lineIndex);
+    if (state.bookmarkEditBoundary && obj?.type === "user" && state.turnState.activeTurnId === turnId) {
+      state.bookmarkEditBoundary.explicitTurnStarts.set(turnId, lineIndex);
+    }
     return {
       turnId,
       ...(previousActiveTurnId && previousActiveTurnId !== turnId ? { previousActiveTurnId } : {}),
     };
   }
 
-  const notificationTurnId = resolveClaudeNotificationTurnId(attachments, state);
+  const notificationTurnId = resolveClaudeNotificationTurnId(attachments, state, lineIndex);
   if (notificationTurnId) {
     stageClaudeTurnResumeIfNeeded(state, notificationTurnId);
     return { turnId: notificationTurnId };
@@ -1709,14 +1824,18 @@ function registerClaudeToolTurn(
 function resolveClaudeNotificationTurnId(
   attachments: readonly ChatAttachment[],
   state: ClaudeTurnBuildState,
+  lineIndex: number,
 ): string | undefined {
+  let hasNotification = false;
   for (const attachment of attachments) {
     if (attachment.type !== "notification") continue;
+    hasNotification = true;
+    // Even a currently unmapped call may have belonged to an older turn in 3.0.0.
+    if (state.bookmarkEditBoundary) state.bookmarkEditBoundary.lineIndex = lineIndex;
     const toolUseId = normalizeClaudeCorrelationId(attachment.toolUseId);
     const mappedTurnId = toolUseId ? state.toolTurnIdByCallId.get(toolUseId) : undefined;
     if (mappedTurnId) return mappedTurnId;
   }
-  const hasNotification = attachments.some((attachment) => attachment.type === "notification");
   return hasNotification ? state.turnState.activeTurnId ?? state.turnState.latestTurnId : undefined;
 }
 
@@ -2931,11 +3050,11 @@ function stringifyToolPayload(value: unknown): string | undefined {
 }
 
 function attachToolExecution(
-  toolByCallId: Map<string, ChatToolItem>,
+  toolByCallId: Map<string, MatchedToolCall>,
   callId: string,
   execution: ChatToolExecution,
 ): void {
-  const tool = toolByCallId.get(callId);
+  const tool = toolByCallId.get(callId)?.item;
   if (!tool) return;
   mergeToolExecutionIntoItem(tool, execution);
 }
@@ -3089,7 +3208,7 @@ function normalizeToolMetaText(value: unknown): string | undefined {
 
 function attachOrPushToolOutput(
   items: ChatTimelineItem[],
-  toolByCallId: Map<string, ChatToolItem>,
+  toolByCallId: Map<string, MatchedToolCall>,
   params: {
     callId?: string;
     outputText?: string;
@@ -3113,10 +3232,16 @@ function attachOrPushToolOutput(
     execution,
     attachments = [],
   } = params;
-  if (callId && toolByCallId.has(callId)) {
-    const tool = toolByCallId.get(callId)!;
+  const matched = callId ? toolByCallId.get(callId) : undefined;
+  if (matched) {
+    const tool = matched.item;
     if (includeDetails) tool.outputText = outputText;
-    else if (hasText(outputText)) tool.detailsOmitted = true;
+    else {
+      if (hasText(outputText)) tool.detailsOmitted = true;
+      // Full mode replaces the output for this call, so only the latest output counts toward the notice.
+      if (matched.hasDisplayableArguments || hasUnnamedToolDetail(tool.name, outputText)) tool.hasDisplayableDetails = true;
+      else delete tool.hasDisplayableDetails;
+    }
     if (attachments.length > 0) tool.attachments = [...(tool.attachments ?? []), ...attachments];
     mergeToolExecutionIntoItem(tool, execution ?? extractToolExecutionFromText(outputText));
     updateClaudeSentFilesResult(tool, outputText,
@@ -3139,6 +3264,7 @@ function attachOrPushToolOutput(
     callId,
     ...(includeDetails && outputText ? { outputText } : {}),
     ...(!includeDetails && hasText(outputText) ? { detailsOmitted: true } : {}),
+    ...(!includeDetails && hasUnnamedToolDetail(fallbackName, outputText) ? { hasDisplayableDetails: true } : {}),
     ...(resolvedExecution ? { execution: resolvedExecution } : {}),
     ...(attachments.length > 0 ? { attachments } : {}),
   };
@@ -4518,4 +4644,8 @@ function normalizeText(s: string): string {
 
 function hasText(value: unknown): boolean {
   return typeof value === "string" && value.length > 0;
+}
+
+export function hasUnnamedToolDetail(name: string, value: unknown): boolean {
+  return !/\S/u.test(name) && typeof value === "string" && /\S/u.test(value);
 }

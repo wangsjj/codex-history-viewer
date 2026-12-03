@@ -21,8 +21,9 @@ import {
 import { type BookmarkStore, type BookmarkTarget } from "../services/bookmarkStore";
 import { isSafeSentFilePath } from "./claudeSentFiles";
 import { createTimelineBookmarkTargetBuilder } from "../services/bookmarkTargetResolver";
-import { copyTimelineBookmarkIndexOffset } from "../services/bookmarkIdentity";
+import { copyTimelineBookmarkIdentity } from "../services/bookmarkIdentity";
 import { isClaudeProgressId } from "./claudeProgress";
+import { isClaudeTranscriptNoticeId } from "./claudeTranscriptNotice";
 import { copyAntigravityTargetFingerprint, isAntigravityProgressId } from "../antigravity/antigravityIdentity";
 import { captureAntigravitySourceScope, hasAntigravitySessionPermission, isAntigravitySourceScopeCurrent, type AntigravitySourceScope } from "../antigravity/antigravitySessionScope";
 import type { AntigravityResumeService } from "../antigravity/antigravityResume";
@@ -42,6 +43,7 @@ import {
   buildChatPatchEntryDetails,
   buildChatSessionModel,
   buildChatSessionModelWithActivityEvidence,
+  hasUnnamedToolDetail,
   type ChatPatchEntryDetailTarget,
 } from "./chatModelBuilder";
 import { createChatRenderFingerprint } from "./chatRenderFingerprint";
@@ -6304,7 +6306,8 @@ function sanitizePageSearchSeed(value: unknown): SessionPageSearchSeed | undefin
     caseSensitive: source.caseSensitive === true,
     ...(typeof preferredMessageIndex === "number" ? { preferredMessageIndex } : {}),
     ...(source.autoOpen === false ? { autoOpen: false } : {}),
-    ...((isClaudeProgressId(source.preferredProgressId) || isAntigravityProgressId(source.preferredProgressId)) ? { preferredProgressId: source.preferredProgressId } : {}),
+    ...((isClaudeProgressId(source.preferredProgressId) || isAntigravityProgressId(source.preferredProgressId) ||
+      isClaudeTranscriptNoticeId(source.preferredProgressId)) ? { preferredProgressId: source.preferredProgressId } : {}),
     ...(isClaudeQueuedInputId(source.preferredInputId) ? { preferredInputId: source.preferredInputId } : {}),
   };
 }
@@ -6444,7 +6447,7 @@ function toWebviewChatSessionModel(model: ChatSessionModel, detailMode: ChatSess
 function toFullWebviewChatSessionModel(model: ChatSessionModel): ChatSessionModel {
   return {
     ...model,
-    items: model.items.map((item) => copyTimelineBookmarkIndexOffset(item, toFullWebviewTimelineItem(item))),
+    items: model.items.map((item) => copyTimelineBookmarkIdentity(item, toFullWebviewTimelineItem(item))),
   };
 }
 
@@ -6462,7 +6465,7 @@ function toFullWebviewTimelineItem(item: ChatTimelineItem): ChatTimelineItem {
 function toSummaryChatSessionModel(model: ChatSessionModel): ChatSessionModel {
   return {
     ...model,
-    items: model.items.map((item) => copyTimelineBookmarkIndexOffset(item, toSummaryTimelineItem(item))),
+    items: model.items.map((item) => copyTimelineBookmarkIdentity(item, toSummaryTimelineItem(item))),
   };
 }
 
@@ -6517,6 +6520,8 @@ function toFullToolItem(item: ChatToolItem): ChatToolItem {
 function toSummaryToolItem(item: ChatToolItem): ChatToolItem {
   const hasHeavyDetails =
     item.detailsOmitted === true || hasNonEmptyString(item.argumentsText) || hasNonEmptyString(item.outputText);
+  const hasDisplayableDetails = item.hasDisplayableDetails === true ||
+    hasUnnamedToolDetail(item.name, item.argumentsText) || hasUnnamedToolDetail(item.name, item.outputText);
   return copyAntigravityTargetFingerprint(item, {
     type: "tool",
     messageIndex: item.messageIndex,
@@ -6530,6 +6535,7 @@ function toSummaryToolItem(item: ChatToolItem): ChatToolItem {
     execution: item.execution ? { ...item.execution } : undefined,
     presentation: item.presentation ? { ...item.presentation } : undefined,
     ...(hasHeavyDetails ? { detailsOmitted: true } : {}),
+    ...(hasDisplayableDetails ? { hasDisplayableDetails: true } : {}),
   });
 }
 
@@ -6601,6 +6607,10 @@ async function buildChatPerformanceStats(fsPath: string, model: ChatSessionModel
   }
 
   for (const item of Array.isArray(model.items) ? model.items : []) {
+    if (item.type === "note" && item.claudeNotice?.kind === "pluginNote") {
+      stats.messageChars += item.claudeNotice.body.length;
+      continue;
+    }
     if (item.type === "systemEvent" && item.kind === "terminalOutput") {
       stats.messageChars += (item.stdout?.length ?? 0) + (item.stderr?.length ?? 0);
       continue;

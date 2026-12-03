@@ -3,7 +3,7 @@
   "displayName": "%ext.displayName%",
   "description": "%ext.description%",
   "icon": "resources/extension-icon.png",
-  "version": "3.0.0",
+  "version": "3.0.2",
   "publisher": "hiztam",
   "author": "HizTam",
   "license": "MIT",
@@ -3107,6 +3107,35 @@
         "title": "%generated.ui.en.command.configurePinnedView%"
       },
       {
+        "command": "codexHistoryViewer.toggleHistoryMetadataOnlyFilter",
+        "title": "%cmd.toggleHistoryMetadataOnlyFilter%",
+        "category": "%cmd.category%"
+      },
+      {
+        "command": "codexHistoryViewer.ui.zh-cn.historyMenuMetadataOnlyChecked",
+        "title": "%generated.ui.zh-cn.command.historyMenuMetadataOnlyChecked%"
+      },
+      {
+        "command": "codexHistoryViewer.ui.ja.historyMenuMetadataOnlyChecked",
+        "title": "%generated.ui.ja.command.historyMenuMetadataOnlyChecked%"
+      },
+      {
+        "command": "codexHistoryViewer.ui.en.historyMenuMetadataOnlyChecked",
+        "title": "%generated.ui.en.command.historyMenuMetadataOnlyChecked%"
+      },
+      {
+        "command": "codexHistoryViewer.ui.zh-cn.historyMenuMetadataOnly",
+        "title": "%generated.ui.zh-cn.command.historyMenuMetadataOnly%"
+      },
+      {
+        "command": "codexHistoryViewer.ui.ja.historyMenuMetadataOnly",
+        "title": "%generated.ui.ja.command.historyMenuMetadataOnly%"
+      },
+      {
+        "command": "codexHistoryViewer.ui.en.historyMenuMetadataOnly",
+        "title": "%generated.ui.en.command.historyMenuMetadataOnly%"
+      },
+      {
         "command": "codexHistoryViewer.setHistoryCompressionAll",
         "title": "%cmd.setHistoryCompressionAll%",
         "category": "%cmd.category%"
@@ -3420,6 +3449,18 @@
       {
         "id": "codexHistoryViewer.historyCompressionSubmenu.en",
         "label": "%generated.ui.en.submenu.historyCompressionSubmenu%"
+      },
+      {
+        "id": "codexHistoryViewer.historyCodexSubmenu.zh-cn",
+        "label": "%generated.ui.zh-cn.submenu.historyCodexSubmenu%"
+      },
+      {
+        "id": "codexHistoryViewer.historyCodexSubmenu.ja",
+        "label": "%generated.ui.ja.submenu.historyCodexSubmenu%"
+      },
+      {
+        "id": "codexHistoryViewer.historyCodexSubmenu.en",
+        "label": "%generated.ui.en.submenu.historyCodexSubmenu%"
       }
     ],
     "menus": {
@@ -5708,6 +5749,34 @@
           "when": "false"
         },
         {
+          "command": "codexHistoryViewer.toggleHistoryMetadataOnlyFilter",
+          "when": "false"
+        },
+        {
+          "command": "codexHistoryViewer.ui.zh-cn.historyMenuMetadataOnlyChecked",
+          "when": "false"
+        },
+        {
+          "command": "codexHistoryViewer.ui.ja.historyMenuMetadataOnlyChecked",
+          "when": "false"
+        },
+        {
+          "command": "codexHistoryViewer.ui.en.historyMenuMetadataOnlyChecked",
+          "when": "false"
+        },
+        {
+          "command": "codexHistoryViewer.ui.zh-cn.historyMenuMetadataOnly",
+          "when": "false"
+        },
+        {
+          "command": "codexHistoryViewer.ui.ja.historyMenuMetadataOnly",
+          "when": "false"
+        },
+        {
+          "command": "codexHistoryViewer.ui.en.historyMenuMetadataOnly",
+          "when": "false"
+        },
+        {
           "command": "codexHistoryViewer.setHistoryCompressionAll",
           "when": "false"
         },
@@ -7462,6 +7531,21 @@
           "group": "2_historyOptions@6"
         },
         {
+          "submenu": "codexHistoryViewer.historyCodexSubmenu.zh-cn",
+          "when": "view == codexHistoryViewer.historyView && (codexHistoryViewer.uiLang == 'zh-cn') && codexHistoryViewer.availableSourceCodex",
+          "group": "3_historySourceOptions@1"
+        },
+        {
+          "submenu": "codexHistoryViewer.historyCodexSubmenu.ja",
+          "when": "view == codexHistoryViewer.historyView && (codexHistoryViewer.uiLang == 'ja') && codexHistoryViewer.availableSourceCodex",
+          "group": "3_historySourceOptions@1"
+        },
+        {
+          "submenu": "codexHistoryViewer.historyCodexSubmenu.en",
+          "when": "view == codexHistoryViewer.historyView && (codexHistoryViewer.uiLang != 'zh-cn' && codexHistoryViewer.uiLang != 'ja') && codexHistoryViewer.availableSourceCodex",
+          "group": "3_historySourceOptions@1"
+        },
+        {
           "command": "codexHistoryViewer.ui.pinnedSourceAntigravity",
           "when": "view == codexHistoryViewer.pinnedView && codexHistoryViewer.pinnedSourceSwitchable && codexHistoryViewer.pinnedSourceFilter == 'antigravity'",
           "group": "navigation@10"
@@ -8550,6 +8634,42 @@
           "group": "6_historyVisibility@5"
         }
       ],
+      "codexHistoryViewer.historyCodexSubmenu.zh-cn": [
+        {
+          "command": "codexHistoryViewer.ui.zh-cn.historyMenuMetadataOnlyChecked",
+          "when": "view == codexHistoryViewer.historyView && (codexHistoryViewer.uiLang == 'zh-cn') && codexHistoryViewer.availableSourceCodex && codexHistoryViewer.hideCodexMetadataOnly",
+          "group": "1_historyCodex@1"
+        },
+        {
+          "command": "codexHistoryViewer.ui.zh-cn.historyMenuMetadataOnly",
+          "when": "view == codexHistoryViewer.historyView && (codexHistoryViewer.uiLang == 'zh-cn') && codexHistoryViewer.availableSourceCodex && !codexHistoryViewer.hideCodexMetadataOnly",
+          "group": "1_historyCodex@1"
+        }
+      ],
+      "codexHistoryViewer.historyCodexSubmenu.ja": [
+        {
+          "command": "codexHistoryViewer.ui.ja.historyMenuMetadataOnlyChecked",
+          "when": "view == codexHistoryViewer.historyView && (codexHistoryViewer.uiLang == 'ja') && codexHistoryViewer.availableSourceCodex && codexHistoryViewer.hideCodexMetadataOnly",
+          "group": "1_historyCodex@1"
+        },
+        {
+          "command": "codexHistoryViewer.ui.ja.historyMenuMetadataOnly",
+          "when": "view == codexHistoryViewer.historyView && (codexHistoryViewer.uiLang == 'ja') && codexHistoryViewer.availableSourceCodex && !codexHistoryViewer.hideCodexMetadataOnly",
+          "group": "1_historyCodex@1"
+        }
+      ],
+      "codexHistoryViewer.historyCodexSubmenu.en": [
+        {
+          "command": "codexHistoryViewer.ui.en.historyMenuMetadataOnlyChecked",
+          "when": "view == codexHistoryViewer.historyView && (codexHistoryViewer.uiLang != 'zh-cn' && codexHistoryViewer.uiLang != 'ja') && codexHistoryViewer.availableSourceCodex && codexHistoryViewer.hideCodexMetadataOnly",
+          "group": "1_historyCodex@1"
+        },
+        {
+          "command": "codexHistoryViewer.ui.en.historyMenuMetadataOnly",
+          "when": "view == codexHistoryViewer.historyView && (codexHistoryViewer.uiLang != 'zh-cn' && codexHistoryViewer.uiLang != 'ja') && codexHistoryViewer.availableSourceCodex && !codexHistoryViewer.hideCodexMetadataOnly",
+          "group": "1_historyCodex@1"
+        }
+      ],
       "codexHistoryViewer.historyCompressionSubmenu.zh-cn": [
         {
           "command": "codexHistoryViewer.ui.zh-cn.historyMenuCompressionAllChecked",
@@ -9427,7 +9547,6 @@
     "generate:l10n": "node scripts/generate-localization.mjs --write"
   },
   "dependencies": {
-    "@hpcc-js/wasm-zstd": "1.16.1",
     "markdown-it": "^14.3.3",
     "mermaid": "11.17.2"
   },
@@ -9438,6 +9557,9 @@
     },
     "@azure/identity": {
       "@azure/msal-node": "7.1.1"
+    },
+    "@vscode/vsce": {
+      "minimatch": "11.0.10"
     }
   },
   "devDependencies": {

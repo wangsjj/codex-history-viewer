@@ -1,6 +1,7 @@
 // Data model for the chat-like webview.
 import type { ChatToolPresentation } from "../tools/toolTypes";
 import type { ClaudeAdvisorStatus } from "./claudeAdvisor";
+import type { ClaudeTranscriptNotice } from "./claudeTranscriptNotice";
 import type { FilePresentationKind } from "../utils/fileKind";
 import type { SessionRootKind, SessionSource } from "../sessions/sessionTypes";
 
@@ -277,6 +278,8 @@ export interface ChatMessageItem {
   codexAnswerRestricted?: true;
   // Verified native terminal input remains a user message.
   isTerminalInput?: true;
+  isClaudeCompactSummary?: true;
+  isCodexEnvironmentContext?: true;
   questionReplies?: readonly ChatQuestionReply[];
   attachments?: ChatAttachment[];
   memoryCitation?: ChatMemoryCitation;
@@ -396,6 +399,7 @@ export interface ChatToolItem {
   attachments?: ChatAttachment[];
   sentFiles?: ChatSentFilesPresentation;
   detailsOmitted?: boolean;
+  hasDisplayableDetails?: true; // Nonblank omitted content for an unnamed tool.
   execution?: ChatToolExecution;
   presentation?: ChatToolPresentation;
   bookmarkKey?: string;
@@ -570,6 +574,8 @@ export interface ChatPatchRow {
 export interface ChatNoteItem {
   type: "note";
   noticeKind?: "historyIncomplete" | "antigravityPartial";
+  claudeNotice?: ClaudeTranscriptNotice;
+  turnId?: string;
   alwaysVisible?: boolean;
   timestampIso?: string;
   title: string;

@@ -1,6 +1,6 @@
 # Security Policy
 
-Last updated: 2026-11-22
+Last updated: 2026-12-02
 
 ## Supported Versions
 
@@ -8,19 +8,21 @@ Use the latest published release of Codex History Viewer whenever possible. Olde
 
 | Version | Security status |
 | --- | --- |
-| 2.19.0 and later | Recommended. Updates Markdown and diagram-rendering dependencies and uses a patched development/build Node.js toolchain for CVE-2026-111497. |
-| 2.15.0 through 2.18.x | Predates the Markdown reference-parsing and diagram dependency updates in 2.19.0; upgrade to 2.19.0 or later. Source builds also require a patched Node.js toolchain. |
-| 2.14.2 | Includes the js-yaml replacement and earlier rendering safeguards, but predates the dependency updates in 2.15.0; upgrade to 2.19.0 or later. |
-| 2.13.0 through 2.14.1 | Includes the earlier renderer dependency updates and mitigations, but not the js-yaml replacement introduced in 2.14.2; upgrade to 2.19.0 or later. |
-| 2.11.0 through 2.12.0 | Includes the Mermaid and DOMPurify dependency updates and the earlier Markdown rendering mitigations, but bundles the older KaTeX and Markdown renderer versions noted below; upgrade to 2.19.0 or later. |
-| 2.10.0 | Bundles Mermaid and DOMPurify versions covered by the advisories noted below; upgrade to 2.19.0 or later. |
-| 2.8.0 through 2.9.x | Includes the earlier Markdown rendering mitigations and does not include Mermaid rendering, but bundles the older KaTeX and Markdown renderer versions noted below; upgrade to 2.19.0 or later. |
-| 1.2.2 through 2.7.x | Does not include all current Markdown and KaTeX dependency security updates; upgrade to 2.19.0 or later. |
+| 3.0.2 and later | Recommended. Includes the Zstandard fix for CVE-2026-124851, the renderer updates, and the [build-only `minimatch` fix](#development-dependency-advisories). |
+| 3.0.1 | Includes the Zstandard fix for CVE-2026-124851 and the renderer updates. The 3.0.1 source uses `minimatch@10.2.6` for VSIX packaging. Use 3.0.2 or later for the packaging fix. |
+| 2.19.0 through 3.0.0 | Includes the previous Markdown, diagram-rendering, and development toolchain updates. Upgrade to 3.0.1 or later for the Zstandard fix. |
+| 2.15.0 through 2.18.x | Predates the Markdown reference-parsing and diagram dependency updates in 2.19.0; upgrade to 3.0.1 or later. Source builds also require a patched Node.js toolchain. |
+| 2.14.2 | Includes the js-yaml replacement and earlier rendering safeguards, but predates the dependency updates in 2.15.0; upgrade to 3.0.1 or later. |
+| 2.13.0 through 2.14.1 | Includes the earlier renderer dependency updates and mitigations, but not the js-yaml replacement introduced in 2.14.2; upgrade to 3.0.1 or later. |
+| 2.11.0 through 2.12.0 | Includes the Mermaid and DOMPurify dependency updates and the earlier Markdown rendering mitigations, but bundles the older KaTeX and Markdown renderer versions noted below; upgrade to 3.0.1 or later. |
+| 2.10.0 | Bundles Mermaid and DOMPurify versions covered by the advisories noted below; upgrade to 3.0.1 or later. |
+| 2.8.0 through 2.9.x | Includes the earlier Markdown rendering mitigations and does not include Mermaid rendering, but bundles the older KaTeX and Markdown renderer versions noted below; upgrade to 3.0.1 or later. |
+| 1.2.2 through 2.7.x | Does not include all current Markdown and KaTeX dependency security updates; upgrade to 3.0.1 or later. |
 | 1.2.1 and earlier | Do not install or redistribute historical VSIX files. |
 
-## Dependencies Shipped in 3.0.0
+## Dependencies Bundled in 3.0.2
 
-Version 3.0.0 retains the Markdown, diagram-rendering, and decompression dependency versions used in 2.21.0. The Markdown renderer and the sanitizer and math renderer used by Mermaid were last updated in 2.19.0.
+Version 3.0.2 retains the dependencies bundled in 3.0.1, including the Zstandard 1.6.0 decoder. The Markdown renderer and the sanitizer and math renderer used by Mermaid were last updated in 2.19.0.
 
 | Component | Bundled version | Use |
 | --- | --- | --- |
@@ -30,8 +32,8 @@ Version 3.0.0 retains the Markdown, diagram-rendering, and decompression depende
 | KaTeX used by Mermaid | 0.18.9 | Diagram math, using the same version as the directly vendored renderer. |
 | DOMPurify | 3.4.17 | Included in the generated diagram-rendering bundle. |
 | js-yaml | 4.3.2 | Replaces Mermaid's embedded YAML parser at build time. |
-| @hpcc-js/wasm-zstd | 1.16.1 | Portable WebAssembly support for compressed Codex histories. |
-| fzstd | 0.1.1 | Embedded in the portable Zstandard loader to unpack its WebAssembly payload. |
+| Zstandard | 1.6.0 | Portable WebAssembly compression and decompression for Codex histories. |
+| wasi-libc | `2e6fb9d8ee0cdf9e431fbcabe8af3115de000a13` | Runtime linked into the WebAssembly decoder by WASI SDK 34.0. |
 
 Resolved npm dependencies are recorded in `package-lock.json`. Embedded components are also listed in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt), with the portable Zstandard component versions and full licenses in [resources/licenses/wasm-zstd.txt](resources/licenses/wasm-zstd.txt).
 
@@ -45,12 +47,12 @@ This notice concerns the development/build runtime. Installed extensions run on 
 
 ### Development dependency advisories
 
-As of 2026-11-10, the development dependencies used through the VSIX packaging tool, `@vscode/vsce`, have the following advisory status:
+As of 2026-12-02, the development dependencies used through the VSIX packaging tool, `@vscode/vsce`, have the following advisory status:
 
-- `minimatch@10.2.6` is within the affected range for [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249). It is retained to match the packaging tool's current version 10 requirement. The advisory requires `optimizationLevel` of 2 or higher; the checked packaging calls use the default level of 1.
+- Codex History Viewer 3.0.2 pins `minimatch@11.0.10` through an override scoped to `@vscode/vsce`. This version is outside the affected ranges for [CVE-2026-118764](https://github.com/advisories/GHSA-g3hv-75wg-m249) and [CVE-2026-140006](https://github.com/advisories/GHSA-c859-jr93-m5j4).
 - `qs`, used through `typed-rest-client`, is updated from 6.16.0 to 6.17.1 in Codex History Viewer 2.20.2, resolving [GHSA-6pq8-jhm2-2vcw](https://github.com/advisories/GHSA-6pq8-jhm2-2vcw). The updated version is outside the advisory's affected range.
 
-The affected minimatch version remains in the development lock file. These development dependencies and the packaging tool are not included in the extension's VSIX. The call-path checks above do not establish that all development dependencies are free of vulnerabilities.
+The packaging tool and these dependencies are used at build time. Release verification checks the resolved lock file and compares the full VSIX file list when the packaging override changes.
 
 ### Remote Codex App Server maintenance (experimental)
 
@@ -72,11 +74,11 @@ Earlier releases used Mermaid 11.17.2's separate `katex@0.16.47` dependency. Tha
 
 Version 2.19.0 also updates Mermaid's math renderer to `katex@0.18.9`. Existing SVG validation and export restrictions remain enabled, including removal of `foreignObject` content from displayed diagrams.
 
-Users of Codex History Viewer v1.3.0 through v2.12.0 should upgrade to v2.19.0 or later before opening untrusted session files containing math expressions.
+Users of Codex History Viewer v1.3.0 through v2.12.0 should upgrade to v3.0.1 or later before opening untrusted session files containing math expressions.
 
 ### Mermaid diagram rendering and export
 
-Codex History Viewer v2.10.0 introduced fenced Mermaid rendering in the Session Viewer and bundled `mermaid@11.16.0` with `dompurify@3.4.12`. These dependency versions are covered by upstream advisories for prototype pollution (`GHSA-c4c3-pg64-4m4v`, `GHSA-3rrr-jr9j-h3q3`), CSS injection (`GHSA-6x64-9x62-f2gx`), denial of service (`GHSA-2v8p-3f2j-5mp7`, `GHSA-rhh3-jpg6-66xh`), and XSS (`GHSA-55q2-fjhq-7xh7`). Codex History Viewer v2.11.0 updates the bundled dependencies to `mermaid@11.16.1` and `dompurify@3.4.13`, and v2.13.0 further updates Mermaid to `11.17.2`. Version 2.15.0 retains Mermaid 11.17.2 and updates the bundled sanitizer to [`dompurify@3.4.16`](https://github.com/cure53/DOMPurify/releases/tag/3.4.16). Users of v2.10.0 should upgrade to v2.19.0 or later.
+Codex History Viewer v2.10.0 introduced fenced Mermaid rendering in the Session Viewer and bundled `mermaid@11.16.0` with `dompurify@3.4.12`. These dependency versions are covered by upstream advisories for prototype pollution (`GHSA-c4c3-pg64-4m4v`, `GHSA-3rrr-jr9j-h3q3`), CSS injection (`GHSA-6x64-9x62-f2gx`), denial of service (`GHSA-2v8p-3f2j-5mp7`, `GHSA-rhh3-jpg6-66xh`), and XSS (`GHSA-55q2-fjhq-7xh7`). Codex History Viewer v2.11.0 updates the bundled dependencies to `mermaid@11.16.1` and `dompurify@3.4.13`, and v2.13.0 further updates Mermaid to `11.17.2`. Version 2.15.0 retains Mermaid 11.17.2 and updates the bundled sanitizer to [`dompurify@3.4.16`](https://github.com/cure53/DOMPurify/releases/tag/3.4.16). Users of v2.10.0 should upgrade to v3.0.1 or later.
 
 Version 2.19.0 updates the bundled sanitizer to [DOMPurify 3.4.17](https://github.com/cure53/DOMPurify/releases/tag/3.4.17), which fixes `GHSA-cg2g-xh64-v4q7`, `GHSA-mrv2-3pqr-j5jr`, and `GHSA-c6gr-qvv4-5v3f`. These concern template handling with shadow roots and DOM-returning modes, in-place sanitization, and XHTML parsing. The diagram renderer does not enable those modes, but the patched dependency is bundled as well as the existing rendering safeguards.
 
@@ -86,6 +88,8 @@ Generated SVG is parsed and validated before it is inserted into the Session Vie
 
 Rendering and export also enforce limits on Mermaid source length, diagrams per message, graph edges, generated SVG structure, and exported image size. Inputs that exceed rendering limits fall back to source display or a bounded error state instead of bypassing these checks.
 
+The Mermaid 11.17.2 distribution includes modules from `lodash-es@4.17.23`. Version-based scans flag that version for [CVE-2026-4800](https://github.com/advisories/GHSA-r5fr-rjxr-66jc) and [CVE-2026-2950](https://github.com/advisories/GHSA-f23m-r3pf-42rh). For the 3.0.2 Webview bundle, a module inventory and a bundle hash comparison confirmed zero instances of the affected functions. Check applicability again whenever the renderer bundle changes.
+
 ### js-yaml used by Mermaid
 
 Mermaid 11.17.2 embeds `js-yaml@4.3.0` in its distributed JavaScript. This embedded copy was included in the Codex History Viewer v2.14.1 VSIX; updating an npm dependency without replacing that embedded code would not update the shipped parser.
@@ -94,7 +98,7 @@ js-yaml 4.3.0 is within the affected ranges for the [empty merge-source CPU limi
 
 Codex History Viewer v2.14.2 replaces Mermaid's embedded copy with `js-yaml@4.3.2`, retaining Mermaid 11.17.2 and the existing rendering safeguards.
 
-Users of v2.14.1 or earlier should upgrade to v2.19.0 or later to receive the current dependency fixes. Existing rendering safeguards remain enabled and are not a substitute for dependency updates.
+Users of v2.14.1 or earlier should upgrade to v3.0.1 or later to receive the current dependency fixes. Existing rendering safeguards remain enabled and are not a substitute for dependency updates.
 
 ### markdown-it GHSA-38c4-r59v-3vqw / CVE-2026-2327
 
@@ -102,7 +106,7 @@ Codex History Viewer uses `markdown-it` to render Markdown content in the Sessio
 
 The `markdown-it` ReDoS advisory GHSA-38c4-r59v-3vqw / CVE-2026-2327 affects `markdown-it` versions `>=13.0.0 <14.1.1`. Codex History Viewer v1.2.2 and later bundle `markdown-it@14.1.1` or newer, which includes the upstream fix.
 
-Do not install or redistribute Codex History Viewer v1.2.1 or earlier from local VSIX files, because those historical packages may bundle `markdown-it@14.1.0`. If you installed an older VSIX manually, upgrade to v2.19.0 or later.
+Do not install or redistribute Codex History Viewer v1.2.1 or earlier from local VSIX files, because those historical packages may bundle `markdown-it@14.1.0`. If you installed an older VSIX manually, upgrade to v3.0.1 or later.
 
 ### linkify-it GHSA-v245-v573-v5vm / CVE-2026-59887
 
@@ -110,7 +114,7 @@ The browser distribution used through Codex History Viewer v2.7.x was based on `
 
 Codex History Viewer v2.8.0 updates the distributed browser implementation to `markdown-it@14.3.0` with `linkify-it@5.0.2`. It also keeps defense-in-depth initialization: Markdown auto-linking starts in a fail-closed state, both fuzzy email detection and the `mailto:` auto-detection schema are disabled, and only then is ordinary URL linkification enabled. Explicit Markdown mail links such as `[mail](mailto:user@example.com)` and `<user@example.com>` remain available.
 
-Upgrade older installations to v2.19.0 or later. Do not open untrusted or unusually large history files in versions that do not include this mitigation.
+Upgrade older installations to v3.0.1 or later. Do not open untrusted or unusually large history files in versions that do not include this mitigation.
 
 ### markdown-it 14.3.1 linkification performance fixes
 
@@ -128,13 +132,15 @@ Codex History Viewer v2.15.0 ships the updated browser renderer. The Session Vie
 
 Version 2.19.0 ships `markdown-it@14.3.3`, addressing [CVE-2026-111758 / GHSA-gfr2-rv44-r23c](https://github.com/markdown-it/markdown-it/security/advisories/GHSA-gfr2-rv44-r23c) and [GHSA-vfgh-jcmw-g37q](https://github.com/markdown-it/markdown-it/security/advisories/GHSA-vfgh-jcmw-g37q).
 
-The reference-definition issue can cause quadratic processing of an unclosed multi-line label or title with default options, including with `html: false`. It can block the Session Viewer's rendering thread when a history contains crafted Markdown. The inline HTML issue requires `html: true`, which the viewer does not enable. Both fixes are included while retaining the existing safe linkification and URL validation. Upgrade to 2.19.0 or later before opening untrusted histories.
+The reference-definition issue can cause quadratic processing of an unclosed multi-line label or title with default options, including with `html: false`. It can block the Session Viewer's rendering thread when a history contains crafted Markdown. The inline HTML issue requires `html: true`, which the viewer does not enable. Both fixes are included while retaining the existing safe linkification and URL validation. Upgrade to 3.0.1 or later before opening untrusted histories.
 
 ### Compressed Codex histories
 
+Version 3.0.1 bundles [Zstandard 1.6.0](https://github.com/meta/zstd/releases/tag/v1.6.0), which fixes [CVE-2026-124851](https://github.com/advisories/GHSA-8hpw-86q9-rgx9), an information disclosure issue in streaming decompression. The update covers both history reads and the metadata and conversion paths used by **Import Sessions**. Upgrade to 3.0.1 or later from releases that bundle Zstandard 1.5.7, including 3.0.0.
+
 Support for `.jsonl.zst` histories is experimental and disabled by default. When enabled, compressed session content is treated as untrusted input and decoded locally using bundled WebAssembly. Reading does not launch an external decompression command, download executable code, or write a decompressed copy of the history to disk. Existing search and analysis caches still retain derived data.
 
-The reader processes compressed input incrementally, enforces a 1 GiB decoded-data limit per file read, and uses the bundled decoder's default 128 MiB maximum window. It checks cancellation, yields between decoding work, and stops on invalid or truncated streams. These are decoding limits, not a limit on the extension's total memory use; parsed session models and indexes also require memory. The setting carries a resource-impact badge.
+The reader processes compressed input incrementally, enforces a 1 GiB decoded-data limit per file read, and sets a 128 MiB maximum window. The WASM module imports no host APIs and has a 256 MiB linear memory limit. The reader checks cancellation, yields between decoding work, and stops on invalid or truncated streams. Parsed session models and indexes have separate memory costs. The setting carries a resource-impact badge.
 
 An explicitly requested import can convert incoming session data to an existing destination's storage format. It writes a temporary file and checks for source or destination changes before replacing the destination. This temporary file belongs to the import operation and is not a persistent decompression cache.
 
@@ -156,6 +162,10 @@ The extension reads supported local Antigravity databases through a dedicated Wo
 
 Reading Antigravity history and writing a generated SQLite cache are separate operations. Antigravity histories can be read in file-based cache mode when the host supports the reader. Extension-managed annotations and generated data are stored separately from the source database.
 
+### Metadata-only Codex sessions
+
+The optional History filter reads local Codex records and hides a session only when it can verify that the file contains a single valid standalone metadata record. The filter controls visibility in the History view and stores its toggle in VS Code workspace state.
+
 ### Codex usage-limit and credit displays
 
 The optional usage-limit and credit displays read values already recorded in local Codex session history. These displays do not access provider APIs or authentication files. The values are recorded snapshots and may differ from the current remaining allowance or credit balance.
@@ -169,6 +179,12 @@ Saved progress updates and thinking text use the existing untrusted-content rend
 Queued text is displayed as additional user input only when its saved origin explicitly identifies a human and its fields pass validation. Internal notifications, forwarded input, metadata-only records, and rendered system-reminder wrappers are excluded. Accepted text is rendered as plain text and may be included in search, clipboard content, Markdown output, and generated Resume and Handoff context. Raw correlation identifiers remain in the extension host; cards and search navigation use derived identifiers.
 
 Delivered internal task notifications are accepted only when their saved origin identifies a supported task notification, and remain separate from human input. Notification details and raw text are displayed as bounded plain text. Recorded output-file and worktree paths are not opened, linked, or read to display these details.
+
+### Claude Code plugin notes and model switch notices
+
+The extension checks the saved note structure and the agreement of its plugin ownership fields. It uses bounded plain text for delivered note bodies in the Session Viewer, search index, and Markdown output. The extension's virtual Markdown document link provider skips the note body when scanning for file links.
+
+Held note text and internal plugin data are excluded from those outputs. Automatic model switch notices use validated model identifiers and localized text for recognized reasons. Raw provider error details are excluded. Original-data exports contain the provider's session files as stored.
 
 ### Claude Code voice call transcripts and Advisor records
 

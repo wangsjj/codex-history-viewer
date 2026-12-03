@@ -845,7 +845,8 @@
     });
   }
 
-  btnToggleDetails.addEventListener("click", () => {
+  btnToggleDetails.addEventListener("click", toggleDetails);
+  function toggleDetails() {
     const nextShowDetails = !showDetails;
     const anchor = captureTimelineScrollAnchor();
     const expectsSessionData = nextShowDetails ? !detailsLoaded : true;
@@ -867,7 +868,7 @@
     else requestReload({ includeDetails: false, preserveUiState: true, restoreByCard: true });
     render();
     restorePendingDetailScrollAnchorAfterRender({ clear: !expectsSessionData });
-  });
+  }
   if (btnPathMode instanceof HTMLElement) {
     btnPathMode.addEventListener("click", () => {
       if (!pathModeEnabled) return;
@@ -8236,7 +8237,7 @@
         continue;
       }
       if ((showDetails || item.alwaysVisible === true) && item.type === "note") {
-        roles.add("tool");
+        roles.add(item.claudeNotice?.kind === "pluginNote" ? "assistant" : "tool");
       }
     }
     return PAGE_SEARCH_ROLE_ORDER.filter((role) => roles.has(role));
@@ -8683,6 +8684,7 @@
 
   function resolvePageSearchTextRole(element) {
     if (!(element instanceof HTMLElement)) return "";
+    if (element.closest(".claudePluginNoteBody")) return "assistant";
     const bubble = element.closest(".bubble");
     if (bubble instanceof HTMLElement) {
       if (bubble.classList.contains("user")) return "user";
@@ -9919,6 +9921,9 @@
       syncRunningTurnElapsedTimer();
     } else {
       resetRunningTurnIndicators({ keepFallback: false });
+    }
+    if (timelineEl.childElementCount === 0 && Array.isArray(model.items)) {
+      appendEmptyTimelineCard(showDetails ? null : getDetailsOnlyTimelineNotice(items));
     }
     refreshStickyUserRows();
     schedulePatchLayoutSync();
@@ -11704,7 +11709,7 @@
       .map((element) => {
         const itemIndex = Number(element.dataset.itemIndex);
         const item = Number.isFinite(itemIndex) ? model.items[itemIndex] : null;
-        if (!isStickyUserTurnStart(item)) return null;
+        if (!isStickyUserTurnStart(item) || isClaudeCompactSummary(item)) return null;
         const messageIndex = getStickyUserMessageIndex(item);
         const stickyKey = getStickyUserKey(item, itemIndex);
         return { element, item, itemIndex, messageIndex, stickyKey };
@@ -11914,6 +11919,97 @@
     const max = Math.max(1, Math.floor(Number(limit) || 1));
     if (text.length <= max) return text;
     return `${text.slice(0, Math.max(0, max - 3))}...`;
+  }
+
+  function appendEmptyTimelineCard(notice) {
+    const card = el("div", { className: "timelineEmptyCard" });
+    card.dataset.pageSearchIgnore = "true";
+    const message = el("div", { className: "timelineEmptyCardMessage" });
+    message.setAttribute("role", "status");
+    const messageKey = notice?.headingKey ?? "timelineNoInfo";
+    message.appendChild(el(notice ? "h2" : "p", {
+      textContent: getSafeUiText(i18n[messageKey], localization.defaults[messageKey]),
+    }));
+    if (notice?.describeEnvironment) {
+      message.appendChild(el("p", {
+        textContent: getSafeUiText(i18n.timelineEnvironmentHint, localization.defaults.timelineEnvironmentHint),
+      }));
+    }
+    card.appendChild(message);
+    if (notice) {
+      const button = el("button", {
+        className: "timelineEmptyCardButton",
+        type: "button",
+        textContent: getSafeUiText(i18n.detailsOff, localization.defaults.detailsOff),
+      });
+      button.addEventListener("click", () => {
+        // Keep keyboard focus on the details control when this card disappears.
+        btnToggleDetails.focus({ preventScroll: true });
+        toggleDetails();
+      });
+      card.appendChild(button);
+    }
+    timelineEl.appendChild(card);
+  }
+
+  function getDetailsOnlyTimelineNotice(items) {
+    let headingKey;
+    let describeEnvironment = false;
+    for (const item of items) {
+      const nextHeadingKey = getDetailsOnlyTimelineHeading(item);
+      if (!nextHeadingKey) continue;
+      if (nextHeadingKey === "timelineDetailsHeading" || (headingKey && headingKey !== nextHeadingKey)) {
+        return { headingKey: "timelineDetailsHeading" };
+      }
+      headingKey = nextHeadingKey;
+      if (!describeEnvironment && item.type === "message" && item.isCodexEnvironmentContext === true && typeof item.text === "string") {
+        const cwd = /<cwd>([^<]*)<\/cwd>/iu.exec(item.text)?.[1].trim();
+        const shell = /<shell>([^<]*)<\/shell>/iu.exec(item.text)?.[1].trim();
+        describeEnvironment = !!cwd && !!shell;
+      }
+    }
+    return headingKey ? { headingKey, describeEnvironment } : null;
+  }
+
+  function getDetailsOnlyTimelineHeading(item) {
+    // Inspect the summary model without rendering details or requesting their deferred payloads.
+    switch (item?.type) {
+      case "message": {
+        if (canRenderMessage(item)) return null;
+        const hasDetails = (
+          item.codexAnswerRestricted === true ||
+          (typeof item.text === "string" && item.text.trim().length > 0) ||
+          getMessageAttachments(item).length > 0 ||
+          (item.role === "user" && getCodexQuestionReplies(item).length > 0)
+        );
+        if (!hasDetails) return null;
+        return item.isCodexEnvironmentContext === true ? "timelineEnvironmentHeading" : "timelineDetailsHeading";
+      }
+      case "tool":
+        return !shouldRenderToolCard(item) && (item.hasDisplayableDetails === true ||
+          [item.name, item.argumentsText, item.outputText].some(value => typeof value === "string" && value.trim().length > 0))
+          ? "timelineToolHeading" : null;
+      case "usage": {
+        const { usage, totalUsage, rateLimits } = item;
+        if (usage && typeof usage === "object" && !Array.isArray(usage) && Object.values(usage).some(Number.isFinite)) return "timelineUsageHeading";
+        // Per-message usage can be unavailable while the cumulative usage or rate limit is still recorded.
+        const hasDetails = [item.modelContextWindow, totalUsage?.inputTokens, totalUsage?.outputTokens, totalUsage?.totalTokens].some(Number.isFinite) ||
+          [item.model, item.serviceTier, item.speed, item.stopReason, rateLimits?.planType, rateLimits?.reachedType].some(normalizeUsageText) ||
+          !!(formatRateLimit(rateLimits?.primary, "hours") || formatRateLimit(rateLimits?.secondary, "days"));
+        return hasDetails ? "timelineUsageHeading" : null;
+      }
+      case "environment":
+        return typeof item.gitDirty === "boolean" || [item.cwd, item.gitBranch, item.gitCommit].some(normalizeUsageText)
+          ? "timelineEnvironmentHeading" : null;
+      case "note": {
+        if (item.alwaysVisible === true) return null;
+        const content = getNoteContent(item);
+        const hasDetails = content && [content.title, content.text].some(value => typeof value === "string" && value.trim().length > 0);
+        return hasDetails ? "timelineDetailsHeading" : null;
+      }
+      default:
+        return null;
+    }
   }
 
   function renderItem(item, itemIndex) {
@@ -12151,7 +12247,11 @@
   }
 
   function normalizeSourceProgressId(value) {
-    return normalizeClaudeProgressId(value) || normalizeAntigravityProgressId(value);
+    return normalizeClaudeProgressId(value) || normalizeAntigravityProgressId(value) || normalizeClaudeTranscriptNoticeId(value);
+  }
+
+  function normalizeClaudeTranscriptNoticeId(value) {
+    return typeof value === "string" && /^cn-[a-f0-9]{32}$/u.test(value) ? value : "";
   }
 
   function getAntigravityProgressTitle(item) {
@@ -12207,6 +12307,7 @@
   }
 
   function revealSourceProgress(progressId) {
+    if (normalizeClaudeTranscriptNoticeId(progressId)) { revealClaudePluginNote(progressId); return; }
     if (!normalizeAntigravityProgressId(progressId)) { revealClaudeProgress(progressId); return; }
     if (!model) return;
     const index = model.items.findIndex(item => item.type === "antigravityProgress" && item.progressId === progressId);
@@ -12214,6 +12315,32 @@
     expandedAntigravityProgressIds.add(progressId); ensureTurnExpandedForReveal(getTurnIdForItemIndex(index), { render: false }); render();
     const card = timelineEl.querySelector(`[data-progress-id="${progressId}"]`);
     if (card) { clearHighlights(); card.classList.add("highlight"); card.scrollIntoView({ block: "center" }); persistRestoreState(); }
+  }
+
+  function revealClaudePluginNote(noticeId) {
+    const index = model?.items?.findIndex(item => item.type === "note" &&
+      item.claudeNotice?.kind === "pluginNote" && item.claudeNotice.id === noticeId) ?? -1;
+    if (index < 0) return;
+    const revealRequiresDetails = !showDetails;
+    if (revealRequiresDetails) {
+      withPageSearchContentMutation(() => { showDetails = true; return true; });
+      syncPageSearchRoleFilters({ reset: false });
+      updateToolbar();
+    }
+    ensureTurnExpandedForReveal(getTurnIdForItemIndex(index), { render: false });
+    render();
+    const card = timelineEl.querySelector(`[data-progress-id="${noticeId}"]`);
+    if (!card) return;
+    clearHighlights();
+    card.classList.add("highlight");
+    card.scrollIntoView({ block: "center" });
+    if (revealRequiresDetails && !detailsLoaded) {
+      // Retain this card as the visual anchor while the full model is loaded.
+      const anchor = captureTimelineScrollAnchorFromElement(card);
+      pendingDetailScrollAnchor = anchor ? { ...anchor, targetShowDetails: true } : null;
+    }
+    persistRestoreState();
+    if (revealRequiresDetails) requestFullDetailsIfNeeded({ restoreByCard: true });
   }
 
   function getClaudeProgressTitle(item) {
@@ -12834,6 +12961,7 @@
   function renderMessage(item, cardKey, itemIndex) {
     const role = item.role === "user" || item.role === "assistant" || item.role === "developer" ? item.role : "assistant";
     if (role !== "assistant" && !showDetails && item.isContext) return null;
+    const compactSummary = isClaudeCompactSummary(item);
 
     const textToRender = getMessageTextToRender(item, role);
     const questionReplies = role === "user" ? getCodexQuestionReplies(item) : [];
@@ -12859,7 +12987,9 @@
     const metaLine = el("div", { className: "metaLine" });
     const metaTags = el("div", { className: "metaTags" });
     const roleTag = el("span", { className: "tag" });
-    roleTag.textContent = role;
+    roleTag.textContent = compactSummary
+      ? getSafeUiText(i18n.claudeCompactSummary, localization.defaults.claudeCompactSummary)
+      : role;
     metaTags.appendChild(roleTag);
     if (role === "user" && item.isTerminalInput === true) {
       const terminalInputTag = el("span", {
@@ -12874,7 +13004,7 @@
       indexTag.textContent = `#${item.messageIndex}`;
       metaTags.appendChild(indexTag);
     }
-    if (item.isContext) {
+    if (item.isContext && !compactSummary) {
       const ctxTag = el("span", { className: "tag context" });
       ctxTag.textContent = i18n.contextTag || localization.defaults.contextTag;
       metaTags.appendChild(ctxTag);
@@ -16440,18 +16570,42 @@
     return placeholder;
   }
 
-  function renderNote(item, cardKey) {
+  function getNoteContent(item) {
     const historyIncomplete = item && item.noticeKind === "historyIncomplete";
     const antigravityPartial = item && item.noticeKind === "antigravityPartial";
-    const noteTitle = historyIncomplete ? getSafeUiText(i18n.historyIncompleteTitle, localization.defaults.historyIncompleteTitle)
+    let noteTitle = historyIncomplete ? getSafeUiText(i18n.historyIncompleteTitle, localization.defaults.historyIncompleteTitle)
       : antigravityPartial ? getSafeUiText(i18n.antigravityPartialTitle, localization.defaults.antigravityPartialTitle) : item && item.title;
-    const noteText = historyIncomplete ? getSafeUiText(i18n.historyIncompleteMessage, localization.defaults.historyIncompleteMessage)
+    let noteText = historyIncomplete ? getSafeUiText(i18n.historyIncompleteMessage, localization.defaults.historyIncompleteMessage)
       : antigravityPartial ? getSafeUiText(i18n.antigravityPartialMessage, localization.defaults.antigravityPartialMessage) : item && item.text;
+    const notice = item?.claudeNotice;
+    const pluginNote = notice?.kind === "pluginNote";
+    if (pluginNote) {
+      if (!normalizeClaudeTranscriptNoticeId(notice.id) || typeof notice.body !== "string") return null;
+      noteTitle = getSafeUiText(i18n.claudePluginNote, localization.defaults.claudePluginNote);
+      noteText = notice.body;
+    } else if (notice?.kind === "modelFallback") {
+      if (typeof notice.originalModel !== "string" || typeof notice.fallbackModel !== "string") return null;
+      noteTitle = getSafeUiText(i18n.claudeModelFallback, localization.defaults.claudeModelFallback);
+      const key = notice.reason === "highDemand" ? "claudeModelFallbackHighDemand"
+        : notice.reason === "unavailable" ? "claudeModelFallbackUnavailable"
+        : notice.reason === "lastResort" ? "claudeModelFallbackLastResort" : "claudeModelFallbackOther";
+      noteText = formatTemplate(getSafeUiText(i18n[key], localization.defaults[key]), notice.originalModel, notice.fallbackModel);
+    }
+    return { title: noteTitle, text: noteText, pluginNote };
+  }
+
+  function renderNote(item, cardKey) {
+    const content = getNoteContent(item);
+    if (!content) return null;
+    const { title: noteTitle, text: noteText, pluginNote } = content;
+    const notice = item?.claudeNotice;
     const row = el("div", { className: "row tool" });
     const bubble = el("div", { className: "bubble tool" });
+    if (pluginNote) bubble.dataset.progressId = notice.id;
     applyTimelineCardWidthState(bubble, cardKey);
     applyBookmarkMetadata(bubble, item);
     const title = el("div", { className: "metaLine" });
+    if (pluginNote) title.dataset.pageSearchIgnore = "true";
     const titleText = el("span", {});
     titleText.textContent = noteTitle ? String(noteTitle) : i18n.noteTitle || localization.defaults.noteTitle;
     title.appendChild(titleText);
@@ -16461,9 +16615,15 @@
     title.appendChild(headerActions);
     bubble.appendChild(title);
     if (noteText) {
-      const textBlock = el("div", { className: "textBlock" });
+      const textBlock = el("div", { className: pluginNote ? "textBlock claudePluginNoteBody" : "textBlock" });
       textBlock.textContent = String(noteText);
       bubble.appendChild(textBlock);
+    }
+    if (pluginNote && notice.truncated === true) {
+      const truncated = el("div", { className: "toolCardSecondary" });
+      truncated.dataset.pageSearchIgnore = "true";
+      truncated.textContent = getSafeUiText(i18n.claudePluginNoteTruncated, localization.defaults.claudePluginNoteTruncated);
+      bubble.appendChild(truncated);
     }
     row.appendChild(bubble);
     return row;
@@ -16723,6 +16883,10 @@
     return "assistant";
   }
 
+  function isClaudeCompactSummary(item) {
+    return item?.type === "message" && item.role === "user" && item.isClaudeCompactSummary === true;
+  }
+
   function canRenderMessage(item) {
     if (!item || item.type !== "message") return false;
     const role = getMessageRole(item);
@@ -16739,6 +16903,7 @@
     const type = item && typeof item.type === "string" && item.type.trim() ? item.type.trim() : "item";
     const safeIndex = Number.isInteger(itemIndex) && itemIndex >= 0 ? itemIndex : 0;
     if (type === "claudeProgress" && normalizeClaudeProgressId(item.progressId)) return `claude-progress:${item.progressId}`;
+    if (type === "note" && normalizeClaudeTranscriptNoticeId(item.claudeNotice?.id)) return `claude-notice:${item.claudeNotice.id}`;
     if (type === "tool" && typeof item.advisor?.id === "string" && /^claude-advisor:[0-9]+:[0-9]+$/u.test(item.advisor.id)) return item.advisor.id;
     if (type === "antigravityProgress" && normalizeAntigravityProgressId(item.progressId)) return `antigravity-progress:${item.progressId}`;
     if (type === "claudeQueuedInput" && normalizeClaudeQueuedInputId(item.inputId)) return `claude-input:${item.inputId}`;
@@ -17001,27 +17166,27 @@
 
   function buildMessageNavMap(items) {
     const navMap = new Map();
-    const indexesByRole = { user: [], assistant: [] };
+    const messagesByRole = { user: [], assistant: [] };
     for (const item of items) {
       if (!canRenderMessage(item)) continue;
       const role = getMessageRole(item);
       if (role !== "user" && role !== "assistant") continue;
       if (typeof item.messageIndex !== "number") continue;
-      indexesByRole[role].push(item.messageIndex);
-      navMap.set(item.messageIndex, { showNav: true, role, prevIndex: null, nextIndex: null });
+      messagesByRole[role].push(item);
     }
 
-    // Keep per-message navigation available even when same-role messages are consecutive.
     for (const role of ["user", "assistant"]) {
-      const indexes = indexesByRole[role];
-      for (let i = 0; i < indexes.length; i += 1) {
-        const messageIndex = indexes[i];
-        navMap.set(messageIndex, {
-          showNav: true,
-          role,
-          prevIndex: i > 0 ? indexes[i - 1] : null,
-          nextIndex: i + 1 < indexes.length ? indexes[i + 1] : null,
-        });
+      const messages = messagesByRole[role];
+      let prevIndex = null;
+      for (const item of messages) {
+        navMap.set(item.messageIndex, { showNav: true, role, prevIndex, nextIndex: null });
+        if (!isClaudeCompactSummary(item)) prevIndex = item.messageIndex;
+      }
+      let nextIndex = null;
+      for (let i = messages.length - 1; i >= 0; i -= 1) {
+        const item = messages[i];
+        navMap.get(item.messageIndex).nextIndex = nextIndex;
+        if (!isClaudeCompactSummary(item)) nextIndex = item.messageIndex;
       }
     }
     return navMap;
@@ -17838,7 +18003,8 @@
       caseSensitive: value.caseSensitive === true,
       ...(typeof preferredMessageIndex === "number" ? { preferredMessageIndex } : {}),
       ...(value.autoOpen === false ? { autoOpen: false } : {}),
-      ...(normalizeClaudeProgressId(value.preferredProgressId) ? { preferredProgressId: value.preferredProgressId } : {}),
+      ...(normalizeClaudeProgressId(value.preferredProgressId) || normalizeClaudeTranscriptNoticeId(value.preferredProgressId)
+        ? { preferredProgressId: value.preferredProgressId } : {}),
       ...(normalizeClaudeQueuedInputId(value.preferredInputId) ? { preferredInputId: value.preferredInputId } : {}),
     };
   }

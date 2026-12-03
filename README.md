@@ -2,7 +2,7 @@
 
 Browse, search, and organize past Codex CLI, Claude Code, and Antigravity sessions. Resume sessions through supported editor extensions or prepared CLI commands.
 
-Latest release: **3.0.0** (2026-11-22).
+Version **3.0.2** (2026-12-02).
 
 ![Codex History Viewer screenshot](media/screenshot.png)
 
@@ -69,6 +69,8 @@ History, Pinned, and History Insights can target **Active Only**, **Active + Arc
 
 History also has a **Compression** filter with **Compressed + Uncompressed**, **Compressed Only**, and **Uncompressed Only** choices. It is available in the pane's **...** menu and **Filter History...**. Search and History Insights follow this History condition; Pinned keeps its independent filters. **Compressed Only** requires compressed Codex histories to be enabled.
 
+With Codex enabled in the extension's source settings, use **History > ... > Codex > Hide Metadata-only Sessions** to hide Codex sessions that contain only metadata. The option is also available in **Filter History...** when the current source filter includes Codex. It is off by default, applies across the projects you browse within the current VS Code workspace, and is restored when you reopen that workspace. If a message is added to a filtered session, it can appear again after History refreshes.
+
 The Command Palette groups History and Pinned view options into **Filter...**, **Change Sort Order...**, and **Change Presentation...** commands for each view. Individual options remain available in the pane menus, and existing command IDs remain usable in custom keybindings.
 
 Pinned has independent project, source, visibility, date, tag, and sort settings, so saved sessions can stay focused on a different set of histories from History and Search. Both views support sorting by dates, names, and session file size.
@@ -78,6 +80,8 @@ Use **Show timestamp** and **Show project/path** under **History List > Session 
 ## Session Viewer
 
 The Session Viewer renders local session files as readable timelines. It supports Markdown, Mermaid diagrams, syntax-highlighted fenced code blocks, KaTeX-compatible math, assistant usage metadata, environment snapshots, tool execution metadata, and grouped file-change cards from patch activity. GFM task-list markers render as read-only checkboxes without modifying the stored session content.
+
+If the timeline is empty, a card near the top identifies any available details, such as the execution environment, tool execution records, or usage. Select **Show details** on the card to view them. If the session has no conversation or details to display, the card says so.
 
 Use **Open Session as Markdown** for a transcript document.
 
@@ -119,7 +123,9 @@ Request interruptions from Codex and Claude Code appear as dedicated timeline ca
 
 Claude Code cross-session messages, **Task notification**, and **Internal reminder** cards keep internal traffic separate from human requests. Notification details can be expanded and copied.
 
-Claude Code compaction summaries and Codex page-selection context are available in detail views. Messages and tool results preserved during compaction in Claude Code child-agent histories are available in the viewer, search, and statistics.
+Turn on **Show details** to see saved Claude Code compaction summaries labeled **Context compaction summary** and to view Codex page-selection context. Messages and tool results preserved during compaction in Claude Code child-agent histories are available in the viewer, search, and statistics.
+
+**Show details** and **Open Session as Markdown** also display saved Claude Code named plugin notes and automatic model switches. A switch shows the previous and replacement models, along with the reason when recognized.
 
 Progress updates and thinking text saved in Claude Code histories also appear in the timeline without enabling **Show details**. Progress updates are shown directly, while thinking text is expandable. Both support search, bookmarks, copying, and Markdown export.
 
@@ -157,6 +163,8 @@ Search is local, cancellable, and backed by an incremental search index. It can 
 Updates that rebuild cached data may make the first history load, search, or analysis slower. Large histories require additional RAM and disk space.
 
 Saved Claude Code progress updates and thinking text are included in the Assistant role. Selecting a matching result opens the corresponding card and expands thinking text when needed. In-page search also includes collapsed thinking text.
+
+Saved Claude Code named plugin notes are searchable with the Assistant role.
 
 Supported query forms include normal substring search, `exact:...`, `re:...`, `/regex/`, and boolean `AND` / `OR` / `NOT`.
 
@@ -326,7 +334,7 @@ For official desktop VS Code, **1.123.0 or later** is the compatibility guidelin
 
 Under **Open Settings > History List**, use **History startup display** or **Pinned startup display** to configure each view independently. These are User settings shared across workspaces.
 
-**Restore previous state** (`restore`, the default) restores the state saved for the current workspace and uses configured defaults only for items without a saved value. **Start from configured defaults** (`defaults`) reapplies that view's defaults on every startup, replacing its project filters with the configured scope. Date, source, tag, and other non-project filters, plus the sort order, are preserved.
+**Restore previous state** (`restore`, the default) restores the state saved for the current workspace and uses configured defaults only for items without a saved value. **Start from configured defaults** (`defaults`) reapplies that view's defaults on every startup, replacing its project filters with the configured scope. Non-project filters, including History's metadata-only Codex filter, and the sort order are preserved.
 
 All keys below use the `codexHistoryViewer.` prefix:
 
@@ -370,12 +378,12 @@ See the [Command Reference](docs/commands.md) for view buttons, context menus, a
 - If the official Codex extension stops reopening a session, try `Developer: Reload Webviews`, then `Developer: Restart Extension Host`, then `Developer: Reload Window`.
 - **Move to Archive** and **Move to Codex History** use the official Codex provider when available. Moving archived sessions back to normal history can fall back to a filesystem move if needed.
 
-## What's New in 3.0.0
+## What's New in 3.0.2
 
-- Added Antigravity as a history source.
-- Added an optional SQLite cache and reduced memory usage when searching large histories.
-- Added cards for saved Claude Code voice call transcripts and Advisor calls.
-- Fixed Codex page-selection and snapshot records affecting user messages, search results, and session titles.
+- Added an optional filter to hide metadata-only Codex sessions from History.
+- Added a Session Viewer card that points to available details or explains why the timeline is empty.
+
+The first History load after updating may take longer while the history cache is rebuilt.
 
 ## Changelog
 
@@ -383,7 +391,7 @@ See [CHANGELOG](CHANGELOG.md).
 
 ## Security
 
-Use Codex History Viewer v2.19.0 or later. See [SECURITY](SECURITY.md) for the Markdown and diagram-rendering security updates and the development/build Node.js **24.22.3** security update, plus the safeguards for SQLite caching and Antigravity history reading. Do not install or redistribute v1.2.1 or earlier VSIX files.
+Use Codex History Viewer v3.0.1 or later. See [SECURITY](SECURITY.md) for the Zstandard, Markdown, and diagram-rendering security updates and the development/build Node.js **24.22.3** security update, plus the safeguards for SQLite caching and Antigravity history reading. Do not install or redistribute v1.2.1 or earlier VSIX files.
 
 ## Privacy
 
@@ -393,7 +401,7 @@ Buttons for GitHub, GitHub Sponsors, and project resources open fixed GitHub pag
 
 If you use **Copy Quick Prompt** or **Copy Handoff Prompt to Clipboard**, this extension copies session context to your clipboard. Data is only sent externally if you paste it into another tool or extension.
 
-When you open a session as a Markdown transcript, the generated transcript includes local paths such as the session file path and CWD. Review before sharing.
+When you open or export a session as Markdown, the transcript can include local paths such as the session file path and CWD, along with saved content such as named plugin notes. Review before sharing.
 
 Settings backup JSON files exported from the **Maintenance** page may contain configured local folder paths. Workspace- and folder-scoped backups may also contain the current workspace or selected folder's absolute path or URI in target metadata. Review them before sharing.
 

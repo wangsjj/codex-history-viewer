@@ -1,20 +1,20 @@
 {
   "schemaVersion": 1,
   "files": {
-    "l10n/bundle.l10n.zh-cn.json": "4bf42d7012876254cd79326b8c127b25b917759d6d5642cb1d1cc03ca4050aa3",
-    "package.nls.zh-cn.json": "f1b0f65ede9bb59aeb490f41f23dd7c65845025736aa3a53105c9b509e936c8b",
-    "package.nls.zh.json": "f1b0f65ede9bb59aeb490f41f23dd7c65845025736aa3a53105c9b509e936c8b",
-    "package.nls.zh-hans.json": "f1b0f65ede9bb59aeb490f41f23dd7c65845025736aa3a53105c9b509e936c8b",
-    "l10n/bundle.l10n.ja.json": "838d3c918caf609b45e5de4973f1d638373009a2f773b1011e79ad9c38e3fdf7",
-    "package.nls.ja.json": "30f60c12e42fc04b6e5d63d576feeb65e484b27f8ea38efb5de34b2f99e40dc2",
-    "l10n/bundle.l10n.json": "cd4ffec894efad78fba07e0f7f313508fcc137273db28f173497dd8fc8e93cfd",
-    "package.nls.en.json": "c5940cb1c9b226ad069c534640a697b2a74d12c6e981eee903ba0ef0d9266861",
-    "package.nls.json": "c5940cb1c9b226ad069c534640a697b2a74d12c6e981eee903ba0ef0d9266861",
-    "src/generated/localeCatalog.ts": "5415da47adec8e282e0a04088e2925d72026ede0d157dfc539cc78f25687cb4e",
-    "src/generated/defaultRuntimeMessages.ts": "5ed48d8f4e5f91bb8755df5f6ad0cfc2fe5efbd7cf98b91e3bda8b08a6ae5174",
-    "src/generated/uiCommandAliases.ts": "46d5cdb8464f59a1523214f616a573dcc0a408665b1b66d96bf14dc40f1f8923",
-    "src/generated/webviewI18n.ts": "95c874fd1158c10a8b4acd5d74c0a514cf11d0e69d1a444083e1f3bd07134844",
-    "media/generated/localization.js": "5ffd570acfe9dd54d2eb61cb696fd421945f07b32f15b3583dea5aa4c6d2c26e"
+    "l10n/bundle.l10n.zh-cn.json": "5021a8f9cbf8b40476ba67911e88fc09efcf1b112ad5041d708c6aad0d213424",
+    "package.nls.zh-cn.json": "e960b04d0e7b5e4a9be3d1ed76347f55be900d0d4456926ef303514eb0476c22",
+    "package.nls.zh.json": "e960b04d0e7b5e4a9be3d1ed76347f55be900d0d4456926ef303514eb0476c22",
+    "package.nls.zh-hans.json": "e960b04d0e7b5e4a9be3d1ed76347f55be900d0d4456926ef303514eb0476c22",
+    "l10n/bundle.l10n.ja.json": "98f6200da4960045ec9aa44b1138683373eacfb8549e012457a71f89a62b815a",
+    "package.nls.ja.json": "a8ab178b431d18e5827aaa5285a56539ae2b4e0e9a42e13274ac17e0813eebbb",
+    "l10n/bundle.l10n.json": "3319ef902836d80e84df81dacb8c174412be05d11f7314fe5bda13f79f46b755",
+    "package.nls.en.json": "06cfc606c1d1ec97b0c2582b90ef70533b0fe31c5ba333cf0805b3a042c3be31",
+    "package.nls.json": "06cfc606c1d1ec97b0c2582b90ef70533b0fe31c5ba333cf0805b3a042c3be31",
+    "src/generated/localeCatalog.ts": "ab5d1717dbe49cfee409a2e4b8fca2ddc240f6ebe8ca26559e48514c3db56b6a",
+    "src/generated/defaultRuntimeMessages.ts": "c728d959cfd53f023b96a7735f4d7fafdae5ad34c741c11ca684a8219f01253b",
+    "src/generated/uiCommandAliases.ts": "312027232ac72c39826c9d65b4aeb81f4fd39a3549c620af112b86f8b4d7c277",
+    "src/generated/webviewI18n.ts": "8f27e350e0b46c205e163986e43e1afb5524be0c2a47019ef4220177b9405932",
+    "media/generated/localization.js": "4c563e1ad1523437bd5238eff1a17198ba6165564fed426bd842938d91939a7c"
   },
-  "packageHash": "0aa1a7559b4d1ecfb68c1fe108aff085a09c8d166c6eac8b40a6c4bca88a9cd2"
+  "packageHash": "518af22ce454e451a1a6b09b4f360eeae9fd3d337a2f2def5546b45274b57b1e"
 }

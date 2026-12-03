@@ -515,7 +515,11 @@
     "cfg.resumeAntigravityMethod": "选择 Antigravity 的继续会话方式。扩展方式按 ID 打开会话。CLI 仅适用于标准 Antigravity CLI 历史目录，会在新终端中准备命令，需按回车执行。",
     "cfg.cacheSqliteEnabled": "在支持的环境中，使用 SQLite 保存生成的历史、搜索和分析缓存。默认使用文件缓存。",
     "ui.command.historyMenuSourceAntigravity": "Antigravity",
-    "ui.command.historyMenuSourceAntigravityChecked": "Antigravity ✓"
+    "ui.command.historyMenuSourceAntigravityChecked": "Antigravity ✓",
+    "cmd.toggleHistoryMetadataOnlyFilter": "隐藏仅含元数据的 Codex 会话",
+    "ui.command.historyMenuMetadataOnly": "隐藏仅含元数据的会话",
+    "ui.command.historyMenuMetadataOnlyChecked": "隐藏仅含元数据的会话 ✓",
+    "ui.submenu.historyCodexSubmenu": "Codex"
   },
   "runtime": {
     "chat.claudeQueuedInput": "用户追加输入",
@@ -2623,6 +2627,23 @@
     "app.antigravityReadOnlyOperation": "所选内容包含只读的 Antigravity 历史，已取消整个选择的操作。Antigravity 不支持删除、移动、提升为今日会话或原生历史导入导出。",
     "cliResume.terminal.antigravity": "Antigravity CLI 继续会话",
     "cliResume.prepared.antigravity": "已准备 Antigravity CLI 命令，请在新终端中检查后按回车执行。",
-    "cliResume.error.antigravityNamespace": "仅可为标准 Antigravity CLI 历史目录中已确认的会话准备 CLI 继续命令，不会导入或复制历史。"
+    "cliResume.error.antigravityNamespace": "仅可为标准 Antigravity CLI 历史目录中已确认的会话准备 CLI 继续命令，不会导入或复制历史。",
+    "chat.claudeCompactSummary": "上下文压缩摘要",
+    "chat.claudeTranscriptNotice.pluginNote": "插件备注",
+    "chat.claudeTranscriptNotice.timestamp": "记录时间",
+    "chat.claudeTranscriptNotice.modelFallback": "自动切换模型",
+    "chat.claudeTranscriptNotice.modelFallback.highDemand": "因请求量过高或服务器出错，已从 {0} 切换到 {1}。",
+    "chat.claudeTranscriptNotice.modelFallback.unavailable": "因原模型不可用，已从 {0} 切换到 {1}。",
+    "chat.claudeTranscriptNotice.modelFallback.lastResort": "因发生无法重试的错误，已从 {0} 切换到 {1}。",
+    "chat.claudeTranscriptNotice.modelFallback.other": "已从 {0} 切换到 {1}。",
+    "chat.timeline.detailsHeading": "此会话包含可查看的详情",
+    "chat.timeline.environmentHeading": "此会话记录了执行环境",
+    "chat.timeline.environmentHint": "可以查看记录中的工作目录和 Shell。",
+    "chat.timeline.toolHeading": "此会话包含工具执行记录",
+    "chat.timeline.usageHeading": "此会话包含用量信息",
+    "chat.timeline.noInfo": "此会话没有可显示的对话或详情。",
+    "history.filter.metadataOnly": "隐藏仅含元数据的 Codex 会话",
+    "history.filter.metadataOnly.on": "开启",
+    "history.filter.metadataOnly.off": "关闭"
   }
 }

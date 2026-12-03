@@ -39,7 +39,8 @@ Each source toggle requires its named source to be enabled. With two history sou
 
 | Command (EN label) | Command ID | Description |
 | --- | --- | --- |
-| Filter History... | `codexHistoryViewer.filterHistory` | Opens the History filter picker (date range/projects/source/display target/tags/compression). |
+| Filter History... | `codexHistoryViewer.filterHistory` | Opens the History filter picker (date range/projects/source/display target/tags/compression/metadata-only Codex sessions). |
+| Hide Metadata-only Codex Sessions | `codexHistoryViewer.toggleHistoryMetadataOnlyFilter` | Toggles the History tree filter from **Filter History...** or **... > Codex > Hide Metadata-only Sessions** in the History toolbar. Off by default. |
 | Change History Presentation... | `codexHistoryViewer.configureHistoryView` | Chooses a layout, project display, or project scope option to change while preserving other conditions. |
 | Change Pinned Presentation... | `codexHistoryViewer.configurePinnedView` | Chooses a Pinned project display or scope option to change without affecting History. |
 | History Compression: Compressed + Uncompressed | `codexHistoryViewer.setHistoryCompressionAll` | Clears the compression filter. Available from History's **... > Compression** menu. |
@@ -60,7 +61,7 @@ Each source toggle requires its named source to be enabled. With two history sou
 | Toggle Claude Code Source Filter | `codexHistoryViewer.toggleHistorySourceClaude` | Toggles Claude Code in the active source filter. |
 | Cycle Source Filter | `codexHistoryViewer.cycleHistorySourceFilter` | Cycles History through all enabled sources and each enabled source individually, including Antigravity. |
 | Show All Sources | `codexHistoryViewer.clearHistorySourceFilter` | Clears source-only filtering and shows enabled sources. |
-| Clear History Filters | `codexHistoryViewer.clearHistoryFilter` | Resets History date, explicit project, source, display-target, tag, and compression filters. The Current Project Group scope remains active when selected. |
+| Clear History Filters | `codexHistoryViewer.clearHistoryFilter` | Resets History date, explicit project, source, display-target, tag, compression, and metadata-only filters. The Current Project Group scope remains active when selected. |
 | Clear History Tag Filter | `codexHistoryViewer.clearHistoryTagFilter` | Removes the active History tag filter. |
 | Cycle History Display Target | `codexHistoryViewer.filterHistoryDisplayTarget` | Cycles History and its Search scope through the available display targets. With Codex archive support enabled, the order is active only, active + archived, archived only, hidden only, and all. |
 | History Display Target: Active Only | `codexHistoryViewer.setHistoryDisplayTargetActiveVisible` | Shows non-hidden sessions from normal session locations only. |
@@ -87,6 +88,8 @@ Each source toggle requires its named source to be enabled. With two history sou
 Archived display targets are unavailable when Codex archived sessions are disabled or a view is limited to Claude Code or Antigravity. In those cases, the cycle contains Active Only, Hidden Only, and All.
 
 Compression choices are also available in **Filter History...**. They affect the History target used by Search and History Insights; Pinned retains its own filters. Reading Codex `.jsonl.zst` files requires the experimental **Include compressed Codex histories** setting, which is disabled by default.
+
+The **Codex** submenu is available whenever Codex is enabled in the extension's source settings. **Filter History...** offers the metadata-only option when the current History source filter includes Codex. The metadata-only filter applies to the History tree. Its saved setting applies across the projects you browse in the same VS Code workspace and is restored in both startup modes. Metadata-only sessions may appear at startup until the current Codex history has been verified. After a message is added and History refreshes, the session can appear again if it meets the other active filters.
 
 ## Sorting Commands
 
@@ -132,6 +135,8 @@ Compression choices are also available in **Filter History...**. They affect the
 Saved Claude Code progress updates and thinking text are searchable with the Assistant role. Selecting a matching result opens the corresponding card and expands thinking text when needed. In-page search also includes collapsed thinking text. Existing answer numbers and diff navigation targets are preserved.
 
 Saved Claude Code additional user input is searchable with the User role. Selecting a matching result opens its **Additional user input** card.
+
+Saved Claude Code **Plugin note** text is searchable with the Assistant role. Selecting a matching result opens the corresponding note in the Session Viewer's detailed view. In-page search uses the Assistant role for the note body when **Show details** is on.
 
 Starting with 2.15.0, saving a search offers **Query only** or **Query and filters**. Filters include date, project, source, display target, tags, and compression. Running a preset with filters reapplies them to History and Search without changing Pinned. Saved dates keep their captured values; query-only presets use the current History filters. Both types use the current role and case-sensitivity settings. A preset that requires disabled sources, archived sessions, or compressed histories cannot run until those settings are enabled; the extension explains the missing requirement without widening the scope.
 
@@ -181,6 +186,8 @@ For Codex, use **Open Settings > Session View > Usage limits** to select **Weekl
 
 ## Session Actions
 
+When the Session Viewer timeline is empty, the card's **Show details** button opens any available details, such as environment or tool records. When the session has no conversation or details to display, the card shows an empty-state message.
+
 The toggle immediately to the right of **Custom Title** switches the current viewer between a dedicated tab and a temporary tab. Its tooltip shows the current state: **Dedicated tab** or **Temporary tab**. It preserves the displayed history and its scroll, selection, search, and expanded cards. Other temporary tabs remain unchanged. Selecting a new history reuses the most recently active temporary tab; an already open dedicated tab for that history takes precedence. Multiple temporary tabs survive window restoration when **Restore extension tabs after reload** is enabled, and changing tab mode preserves Branch Navigation. This header control has no Command Palette command and is independent of pinning.
 
 When editing the last prompt in Codex changes the session file for the same conversation, the open Session Viewer keeps displaying its current JSONL file. Auto-refresh and manual reload continue to use that file. When a newer main history is detected, a notice below the header offers **Go to main history**, and the resume button is replaced by the same action. This also covers a first-prompt edit that creates a standalone JSONL without an inherited history reference. This switches the history displayed inside the viewer. Use the usual resume button after switching to resume through the Codex extension or CLI. The notice is available even when Branch Navigation is disabled; switching to the main history has no Command Palette command.
@@ -199,7 +206,9 @@ Saved Claude Code progress updates are displayed directly, while thinking text i
 
 Files sent by Claude Code show file names, descriptions, and delivery status in the Session Viewer. Click a valid file name to open the local file in VS Code; this card action has no Command Palette command. File contents are not loaded automatically. Recorded paths and descriptions follow the tool-call search setting, and results follow the tool-output search setting. Sending a file alone is not a file change.
 
-Claude Code conversation compaction summaries are available with **Show details** and **Open Session as Markdown** as context. Opening a session at a specific message, including an existing bookmark's position, turns on details if that message would otherwise be hidden. These summaries are excluded from ordinary user-message search, previews, and request counts, and are not treated as the current request in **Copy Quick Prompt** or Handoff.
+Claude Code conversation compaction summaries appear as **Context compaction summary** in the Session Viewer when **Show details** is on. **Open Session as Markdown** includes them as context. Previous and next user-prompt navigation and the sticky prompt skip summaries. From a summary card, you can move to the previous or next user prompt. Opening a session at a specific message, including an existing bookmark's position, turns on details if that message would otherwise be hidden. These summaries are excluded from ordinary user-message search, previews, and request counts, and are not treated as the current request in **Copy Quick Prompt** or Handoff.
+
+Saved Claude Code **Plugin note** and **Automatic model switch** cards appear with **Show details** and are included in **Open Session as Markdown**. These notices can appear between records of the same response while the response remains in one turn. Model switch notices show the previous and replacement models, along with the reason when recognized.
 
 Messages and tool results explicitly preserved during compaction in Claude Code child agent histories remain available in the Session Viewer, search, and analysis. Recognized session and agent process shutdown interruptions are excluded from ordinary user-message search and human request counts, including request extraction for **Copy Quick Prompt** and Handoff.
 
@@ -286,6 +295,6 @@ Recreate an existing handoff file to include this input; reusing a previously ge
 | Export Sessions... | `codexHistoryViewer.exportSessions` | Exports selected original Codex/Claude Code data with metadata, sanitized Markdown, or metadata-only JSON. Native Antigravity databases cannot be exported. |
 | Import Sessions... | `codexHistoryViewer.importSessions` | Restores Codex/Claude Code data from a directory with selectable scope and duplicate-ID handling, or merges metadata-only JSON into uniquely matched current sessions, including Antigravity. Native Antigravity databases cannot be imported. |
 
-Original-data export and import support Codex `.jsonl.zst` histories and preserve their compressed format. When overwriting a history stored in the other format, import converts the incoming data to the destination's format before replacing it. Markdown export reads either format and writes a readable transcript.
+Original-data export and import support Codex `.jsonl.zst` histories and preserve their compressed format. When overwriting a history stored in the other format, import converts the incoming data to the destination's format before replacing it. The extension reads compressed data locally with its bundled Zstandard decoder during import and Markdown export. See [Security Policy](../SECURITY.md#compressed-codex-histories) for decoder details.
 
-Markdown output includes saved Claude Code progress updates, thinking text, additional user input, and supported voice call transcripts. Read-only marks from the Claude Code extension are not part of this extension's bookmark metadata and are not included in metadata exports or restored by **Import Sessions**.
+Markdown output includes saved Claude Code progress updates, thinking text, additional user input, supported voice call transcripts, named plugin notes, and automatic model switch notices. Read-only marks from the Claude Code extension are not part of this extension's bookmark metadata and are not included in metadata exports or restored by **Import Sessions**.
